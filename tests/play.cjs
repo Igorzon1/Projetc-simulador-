@@ -271,6 +271,16 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     assert.equal(await read('count'), '09')
     await snap('quedas')
     console.log('OK — três alvos derrubados')
+    // Free movement beyond the old shooting box (z < 2.61) without breaking the camera or HUD.
+    await click('people')
+    await run(2, 60)
+    const beforeWalk = await locations()
+    await page.keyboard.down('w')
+    await run(14, 120)
+    await page.keyboard.up('w')
+    const afterWalk = await locations()
+    assert(afterWalk.some((x, i) => Math.abs(x - beforeWalk[i]) > 20))
+    console.log('OK — movimentação livre além da antiga área de tiro')
     assert.deepEqual(errors, [])
     await page.close()
     const mobile = await browser.newPage({
@@ -282,10 +292,63 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     await mobile.goto(url)
     await mobile.waitForFunction(() => document.querySelector('#loading').style.opacity === '0')
     assert.equal(await mobile.locator('#stick').isVisible(), true)
+    assert.equal(await mobile.locator('#fireTouch').isVisible(), true)
+    // Ensure touch buttons do not overlap each other on a 390px screen.
+    const boxes = await Promise.all(
+      ['stick', 'reloadTouch', 'zoomTouch', 'fireTouch'].map((id) =>
+        mobile.locator('#' + id).boundingBox(),
+      ),
+    )
+    const overlap = (a, b) =>
+      a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) assert.equal(overlap(boxes[i], boxes[j]), false)
     if (saved) await mobile.screenshot({ path: saved + '/touch.jpg', quality: 92 })
+    // Tapping directly on the canvas must NOT fire on mobile.
     await mobile.touchscreen.tap(195, 422)
+    await mobile.waitForTimeout(200)
+    assert.equal(await mobile.locator('#count').textContent(), '12')
+    // Dedicated ATIRAR button fires at the fixed center aim.
+    await mobile.locator('#fireTouch').tap()
     await mobile.waitForFunction(() => document.querySelector('#impact').textContent === 'Tórax')
     assert.equal(await mobile.locator('#count').textContent(), '11')
+    // Holding ATIRAR with the carbine fires automatic bursts.
+    await mobile.locator('#weapon').tap()
+    await mobile.waitForFunction(() => document.querySelector('#count').textContent === '30')
+    const fireBox = await mobile.locator('#fireTouch').boundingBox()
+    const fx = fireBox.x + fireBox.width / 2
+    const fy = fireBox.y + fireBox.height / 2
+    await mobile.evaluate(
+      ({ x, y }) => {
+        const el = document.getElementById('fireTouch')
+        el.dispatchEvent(
+          new PointerEvent('pointerdown', {
+            pointerId: 77,
+            pointerType: 'touch',
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+          }),
+        )
+      },
+      { x: fx, y: fy },
+    )
+    await mobile.waitForFunction(() => Number(document.querySelector('#count').textContent) < 28)
+    await mobile.evaluate(
+      ({ x, y }) => {
+        const el = document.getElementById('fireTouch')
+        el.dispatchEvent(
+          new PointerEvent('pointerup', {
+            pointerId: 77,
+            pointerType: 'touch',
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+          }),
+        )
+      },
+      { x: fx, y: fy },
+    )
     await mobile.locator('#armed').tap()
     await mobile.waitForFunction(
       () =>
@@ -293,9 +356,9 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
         document.querySelector('.life em').textContent === 'Vigiando',
     )
     if (saved) await mobile.screenshot({ path: saved + '/mobileArmed.jpg', quality: 92 })
-    assert.equal(await mobile.locator('#count').textContent(), '12')
+    assert.equal(await mobile.locator('#count').textContent(), '30')
     assert.deepEqual(errors, [])
-    console.log('OK — toque em orientação vertical, sem erros de execução')
+    console.log('OK — toque em orientação vertical (mira fixa + botão ATIRAR + rajada), sem erros')
   } finally {
     server.close()
     await browser.close()

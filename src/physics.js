@@ -900,3 +900,62 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
 export function downCount() {
   return targets.filter((t) => t.fallen).length
 }
+export const PLAYER_BOUNDS = { minX: -7.0, maxX: 7.0, minZ: -8.75, maxZ: 8.9 }
+function pushOutBox(pos, x, z, hx, hz, radius) {
+  const cx = clamp(pos.x, x - hx, x + hx)
+  const cz = clamp(pos.z, z - hz, z + hz)
+  const dx = pos.x - cx
+  const dz = pos.z - cz
+  const d2 = dx * dx + dz * dz
+  if (d2 >= radius * radius) return
+  if (d2 > 1e-8) {
+    const d = Math.sqrt(d2)
+    pos.x = cx + (dx / d) * radius
+    pos.z = cz + (dz / d) * radius
+  } else {
+    const left = pos.x - (x - hx)
+    const right = x + hx - pos.x
+    const back = pos.z - (z - hz)
+    const front = z + hz - pos.z
+    const m = Math.min(left, right, back, front)
+    if (m === left) pos.x = x - hx - radius
+    else if (m === right) pos.x = x + hx + radius
+    else if (m === back) pos.z = z - hz - radius
+    else pos.z = z + hz + radius
+  }
+}
+export function resolvePlayerCollision(pos, radius = 0.35) {
+  pos.x = clamp(pos.x, PLAYER_BOUNDS.minX, PLAYER_BOUNDS.maxX)
+  pos.z = clamp(pos.z, PLAYER_BOUNDS.minZ, PLAYER_BOUNDS.maxZ)
+  for (let pass = 0; pass < 2; pass++) {
+    for (const s of solids) {
+      if (s.y - s.h * 0.5 > 1.7 || s.y + s.h * 0.5 < 0) continue
+      pushOutBox(pos, s.x, s.z, s.w * 0.5, s.d * 0.5, radius)
+    }
+    for (const wall of barricades) {
+      if (!wall.g.visible) continue
+      pushOutBox(pos, wall.x, wall.z, wall.w * 0.5, wall.d * 0.5, radius)
+    }
+    for (const prop of movables) {
+      if (!prop.body) continue
+      const p = prop.body.position
+      if (p.y > 1.6) continue
+      if (prop.cylinder) {
+        const r = prop.w * 0.5 + radius
+        const dx = pos.x - p.x
+        const dz = pos.z - p.z
+        const d2 = dx * dx + dz * dz
+        if (d2 < r * r) {
+          const d = Math.sqrt(d2) || 1
+          pos.x = p.x + (dx / d) * r
+          pos.z = p.z + (dz / d) * r
+        }
+      } else {
+        pushOutBox(pos, p.x, p.z, prop.w * 0.5, prop.d * 0.5, radius)
+      }
+    }
+    pos.x = clamp(pos.x, PLAYER_BOUNDS.minX, PLAYER_BOUNDS.maxX)
+    pos.z = clamp(pos.z, PLAYER_BOUNDS.minZ, PLAYER_BOUNDS.maxZ)
+  }
+  return pos
+}

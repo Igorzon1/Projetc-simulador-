@@ -653,6 +653,23 @@ input:checked:after {
     color: var(--accent);
     border-color: var(--accent);
   }
+  #fireTouch {
+    width: 72px;
+    height: 72px;
+    background: rgba(255, 130, 53, 0.28);
+    border: 2px solid var(--accent);
+    color: #fff;
+    font:
+      800 13px/1 Cond,
+      sans-serif;
+    letter-spacing: 0.8px;
+    box-shadow: 0 2px 12px rgba(255, 130, 53, 0.25);
+  }
+  #fireTouch.active,
+  #fireTouch:active {
+    background: var(--accent);
+    color: #131418;
+  }
 }
 @media (max-width: 690px), (max-height: 505px) {
   :root {
@@ -1087,6 +1104,11 @@ input:checked:after {
 @media (pointer: coarse) and (max-height: 505px) {
   .touchpad {
     bottom: calc(4.35vh + 92px);
+  }
+  #fireTouch {
+    width: 60px;
+    height: 60px;
+    font-size: 11px;
   }
 }
 

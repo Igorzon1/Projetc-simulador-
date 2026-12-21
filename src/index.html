@@ -8,7 +8,7 @@
 </head>
 <body>
 <div id="loading"><div class="emblem"><i></i><i></i><i></i></div><span id="loadtext">Preparando o galpão</span></div>
-<canvas id="game" aria-label="Galpão de simulação em 3D. Clique ou toque onde quiser disparar."></canvas>
+<canvas id="game" aria-label="Galpão de simulação em 3D. No computador clique para disparar; no celular arraste para girar e use o botão Atirar."></canvas>
 <div id="shade"></div>
 <div id="health"></div><header>
  <div class="brand"><div class="emblem"><i></i><i></i><i></i></div>IMPACTO</div>
@@ -61,7 +61,7 @@
   </div>
  </div>
 </footer>
-<div class="touchpad"><div id="stick"><i></i></div><button id="reloadTouch" aria-label="Recarregar">R</button><button id="zoomTouch" aria-label="Mirar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button></div>
+<div class="touchpad"><div id="stick"><i></i></div><button id="reloadTouch" aria-label="Recarregar">R</button><button id="zoomTouch" aria-label="Mirar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button><button id="fireTouch" aria-label="Atirar">ATIRAR</button></div>
 <dialog id="modal">
  <button id="close" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
  <div class="micro"><div class="emblem"><i></i><i></i><i></i></div> IMPACTO</div>
@@ -98,7 +98,7 @@
  <span>Ajustar a física</span><kbd>P</kbd>
  <span>Reiniciar o cenário</span><kbd>T</kbd>
  </div>
- <p class="onlyTouch">Arraste para girar a câmera e use o controle circular para andar. Toque na cena para atirar, na mira para aproximar e em R para recarregar. Toque na arma para trocar.</p>
+ <p class="onlyTouch">Arraste na cena para girar a câmera e use o controle circular para andar livremente pelo galpão. A mira fica fixa no centro: toque em ATIRAR para disparar (segure com a carabina para rajada), na mira para aproximar e em R para recarregar. Toque na arma para trocar.</p>
  <p>Na perna, um acerto de pistola faz o NPC mancar. Dois acertos de carabina ou um acerto direto de escopeta podem derrubá-lo. Use <b>T</b> para repor os personagens.</p>
  <p>Com a simulação pausada, dispare e avance um passo de cada vez (1/120 s) para ver o impacto. Reiniciar o cenário preserva os ajustes de física.</p>
  </section>
