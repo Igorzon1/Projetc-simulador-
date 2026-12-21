@@ -1,0 +1,902 @@
+import { startPatrol, incoming } from './patrol.js'
+import { longGun } from './longGun.js'
+import { balance } from './balance.js'
+import { captureGround, moveGround } from './ground.js'
+import { weapons } from './arsenal.js'
+import { takeDamage, headwear, prepareWardrobe, resetActor, animateActor, wound } from './people.js'
+import * as C from 'cannon-es'
+import {
+  T,
+  world,
+  sceneFX,
+  v,
+  box,
+  cyl,
+  sphere,
+  mesh,
+  loft,
+  group,
+  mat,
+  paint,
+  cast,
+  batch,
+  shadow,
+  PI,
+  half,
+  clamp,
+} from './engine.js'
+import { movables, solids, staticObjects, barricades } from './hangar.js'
+export const sim = new C.World({ gravity: new C.Vec3(0, -9.81, 0), allowSleep: true })
+sim.solver.iterations = 25
+sim.broadphase = new C.SAPBroadphase(sim)
+sim.defaultContactMaterial.friction = 0.59
+sim.defaultContactMaterial.restitution = 0.025
+sim.defaultContactMaterial.contactEquationStiffness = 1.2e6
+export const targets = []
+const bodies = [],
+  parts = [],
+  lookup = new Map()
+const V = (x = 0, y = 0, z = 0) => new C.Vec3(x, y, z)
+const cv = (a) => V(a.x, a.y, a.z)
+const orange = mat(0xef7625, 'grain', 1.57, 4, 0.34),
+  edge = mat(0xf4a348, 'grain', 1.48, 4, 0.34),
+  charcoal = mat(0x262727, 'grain', 1.43, 4, 0.11),
+  rubber = mat(0x171d20, 'grain', 1.32, 4, 0.27),
+  steel = mat(0x656765, 'steel', 1.1, 4, 0.49),
+  white = mat(0xfaf1ca, 'grain', 1.46, 4, 0.11)
+const code = paint(256, 256, (c) => {
+  c.fillStyle = '#171b1e'
+  c.fillRect(0, 0, 256, 256)
+  c.fillStyle = '#fef2c1'
+  c.beginPath()
+  c.moveTo(128, 128)
+  c.arc(128, 128, 115, 0, half)
+  c.lineTo(128, 128)
+  c.arc(128, 128, 115, PI, 3 * half)
+  c.fill()
+})
+const check = mat(0xffffff, code, 1, 4, 0.07)
+function disc(g, x, y, z, r, turn = 0) {
+  let o = mesh(g, new T.CircleGeometry(r, 32), check, x, y, z)
+  o.rotation.y = turn
+}
+function hinge(a, b, point, axis, angle, twist = 0.2) {
+  const A = a.body,
+    B = b.body
+  const ax = cv(axis).unit(),
+    joint = cv(point)
+  const link = new C.ConeTwistConstraint(A, B, {
+    pivotA: A.pointToLocalFrame(joint),
+    pivotB: B.pointToLocalFrame(joint),
+    axisA: A.vectorToLocalFrame(ax),
+    axisB: B.vectorToLocalFrame(ax),
+    angle,
+    twistAngle: twist,
+    collideConnected: false,
+    maxForce: 90000,
+  })
+  // Cannon chooses a tangent separately for each local axis. At some
+  // headings neither tangent is long enough to satisfy the twist stop.
+  // Express one shared unit vector from the bind pose in both bone frames.
+  const reference = Math.abs(ax.y) > 0.9 ? cv(v(1, 0, 0).applyQuaternion(a.target.rot)) : V(0, 1, 0)
+  const tangent = ax.cross(reference).cross(ax).unit()
+  const refA = A.vectorToLocalFrame(tangent),
+    refB = B.vectorToLocalFrame(tangent)
+  const update = link.update.bind(link)
+  link.update = () => {
+    update()
+    A.vectorToWorldFrame(refA, link.twistEquation.axisA)
+    B.vectorToWorldFrame(refB, link.twistEquation.axisB)
+  }
+  sim.addConstraint(link)
+}
+// One flexion axis with a unilateral angular stop. The two reference
+// vectors line up halfway through the allowed arc, not at the rest pose.
+function flex(a, b, point, rot, knee) {
+  const A = a.body,
+    B = b.body,
+    joint = cv(point)
+  const side = v(1, 0, 0)
+    .applyQuaternion(rot)
+    .multiplyScalar(knee ? 1 : -1)
+  const axis = cv(side),
+    rest = knee ? 0.314 : 0.28,
+    min = knee ? 0.025 : 0.035,
+    max = knee ? 2.32 : 2.45
+  const link = new C.HingeConstraint(A, B, {
+    pivotA: A.pointToLocalFrame(joint),
+    pivotB: B.pointToLocalFrame(joint),
+    axisA: A.vectorToLocalFrame(axis),
+    axisB: B.vectorToLocalFrame(axis),
+    collideConnected: false,
+    maxForce: 90000,
+  })
+  const ref = A.vectorToLocalFrame(cv(v(0, 1, 0).applyAxisAngle(side, (max + min) * 0.5 - rest)))
+  const other = B.vectorToLocalFrame(V(0, 1, 0))
+  const stop = new C.RotationalEquation(A, B, { maxForce: 90000 })
+  stop.maxForce = 0
+  stop.maxAngle = (max - min) * 0.5
+  link.equations.push(stop)
+  const update = link.update.bind(link)
+  link.update = () => {
+    update()
+    A.vectorToWorldFrame(ref, stop.axisA)
+    B.vectorToWorldFrame(other, stop.axisB)
+  }
+  sim.addConstraint(link)
+}
+function register(o) {
+  let { g, w, h, d, mass, cylinder, target } = o
+  let shape = cylinder ? new C.Cylinder(w / 2, w / 2, h, 16) : new C.Box(V(w / 2, h / 2, d / 2))
+  const body = new C.Body({
+    mass,
+    shape,
+    position: cv(g.position),
+    linearDamping: 0.11,
+    angularDamping: 0.59,
+    sleepSpeedLimit: 0.22,
+    sleepTimeLimit: 0.55,
+  })
+  body.quaternion.copy(g.quaternion)
+  o.body = body
+  o.start = body.position.clone()
+  o.rotation = body.quaternion.clone()
+  o.sh = shadow(0, 0, w * 2.85 + 0.17, d * 2.79 + 0.17)
+  g.traverse((child) => {
+    if (child.isMesh) lookup.set(child, o)
+  })
+  parts.push(g)
+  bodies.push(o)
+  sim.addBody(body)
+  if (target) {
+    body.actor = target
+    body.collisionFilterGroup = 2
+    target.parts.push(o)
+    body.type = C.Body.STATIC
+  }
+  body.sleep()
+  return o
+}
+function dummy(x, z, turn, id) {
+  let target = { id, fallen: false, parts: [] }
+  targets.push(target)
+  const rot = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), turn)
+  target.rot = rot
+  function pos(X, Y, Z = 0) {
+    return v(X, Y, Z)
+      .applyQuaternion(rot)
+      .add(v(x, 0, z))
+  }
+  function segment(name, X, Y, Z, w, h, d, mass, sculpt, tilt = 0, pitch = 0) {
+    const g = group(world)
+    g.position.copy(pos(X, Y, Z))
+    g.quaternion.copy(rot).multiply(new T.Quaternion().setFromEuler(new T.Euler(pitch, 0, tilt)))
+    sculpt(g)
+    return register({ name, g: cast(batch(g)), w, h, d, mass, target })
+  }
+  const head = segment('Cabeça', 0, 1.684, 0.028, 0.202, 0.255, 0.218, 4.7, (g) => {
+    loft(
+      g,
+      orange,
+      [
+        [-0.13, 0.002, 0.002, 0.039],
+        [-0.125, 0.064, 0.067, 0.025],
+        [-0.1, 0.079, 0.082, 0.023],
+        [-0.065, 0.09, 0.103, 0.007],
+        [-0.033, 0.099, 0.106, 0],
+        [0.023, 0.103, 0.115, -0.005],
+        [0.073, 0.094, 0.107, -0.008],
+        [0.104, 0.071, 0.086, -0.012],
+        [0.123, 0.044, 0.05, -0.015],
+        [0.13, 0.002, 0.002],
+      ],
+      28,
+      0.82,
+    )
+    for (let s of [-1, 1]) {
+      cyl(g, charcoal, s * 0.098, -0.014, 0, 0.04, 0.022).rotation.z = half
+      disc(g, s * 0.11, -0.014, 0, 0.035, s * half)
+    }
+    disc(g, 0, 0.049, 0.111, 0.032)
+
+    cyl(g, rubber, 0, -0.137, -0.009, 0.064, 0.069)
+  })
+  const torso = segment('Tórax', 0, 1.345, 0, 0.373, 0.384, 0.231, 20, (g) => {
+    loft(
+      g,
+      orange,
+      [
+        [-0.196, 0.091, 0.078],
+        [-0.181, 0.141, 0.104],
+        [-0.111, 0.161, 0.112],
+        [-0.028, 0.19, 0.128],
+        [0.04, 0.201, 0.131],
+        [0.118, 0.196, 0.109],
+        [0.153, 0.169, 0.098],
+        [0.19, 0.083, 0.081],
+        [0.195, 0, 0],
+      ],
+      24,
+      0.69,
+    )
+    cyl(g, rubber, 0, 0.18, 0, 0.084, 0.022)
+    cyl(g, steel, 0, 0.202, 0, 0.058, 0.019)
+    for (let i = 0; i < 3; i++) {
+      const r = 0.105 - i * 0.032
+      let ring = mesh(g, new T.RingGeometry(r - 0.009, r, 48), rubber, 0, 0.012, 0.134 + i * 0.0005)
+    }
+    mesh(g, new T.CircleGeometry(0.021, 20), white, 0, 0.012, 0.137)
+    disc(g, 0.114, 0.095, 0.108, 0.021)
+    for (let s of [-1, 1]) {
+      box(g, rubber, s * 0.096, -0.127, 0.108, 0.064, 0.014, 0.011, 0.003)
+      sphere(g, rubber, s * 0.187, 0.094, 0, 0.077, 0.081, 0.079)
+    }
+  })
+  const middle = segment('Abdômen', 0, 1.078, 0, 0.267, 0.154, 0.192, 6.5, (g) => {
+    cyl(g, rubber, 0, 0, 0, 0.118, 0.19).scale.x = 1.15
+    for (let i = -2; i < 3; i++) cyl(g, charcoal, 0, i * 0.031, 0, 0.121, 0.016).scale.x = 1.18
+    box(g, orange, 0, 0, 0.111, 0.154, 0.106, 0.025, 0.011)
+    disc(g, 0, 0, 0.126, 0.038)
+  })
+  const hip = segment('Quadril', 0, 0.921, 0, 0.321, 0.169, 0.201, 8, (g) => {
+    loft(
+      g,
+      orange,
+      [
+        [-0.104, 0, 0],
+        [-0.084, 0.105, 0.078],
+        [-0.064, 0.145, 0.093],
+        [0.024, 0.171, 0.112],
+        [0.066, 0.163, 0.105],
+        [0.086, 0.147, 0.094],
+        [0.087, 0.003, 0.003],
+      ],
+      20,
+      0.78,
+    )
+    cyl(g, rubber, 0, 0.062, 0, 0.11, 0.036).scale.x = 1.518
+    box(g, steel, 0, 0.055, 0.107, 0.091, 0.045, 0.022, 0.009)
+  })
+  const up = v(0, 1, 0)
+  hinge(torso, head, pos(0, 1.55, 0.013), up, 0.71, 0.81)
+  hinge(torso, middle, pos(0, 1.16), up, 0.44, 0.38)
+  hinge(middle, hip, pos(0, 0.993), up, 0.39, 0.41)
+  for (let s of [-1, 1]) {
+    const footZ = s * 0.064 * (id === 2 ? -1 : 1)
+    const thigh = segment(
+      'Coxa',
+      s * 0.136,
+      0.675,
+      0.03 + footZ * 0.31,
+      0.143,
+      0.38,
+      0.167,
+      6.75,
+      (g) => {
+        sphere(g, rubber, 0, 0.175, 0, 0.082, 0.079, 0.084)
+        loft(
+          g,
+          orange,
+          [
+            [-0.17, 0.008, 0.008],
+            [-0.157, 0.065, 0.069],
+            [-0.105, 0.074, 0.08],
+            [0.055, 0.092, 0.102],
+            [0.136, 0.091, 0.098],
+            [0.167, 0.077, 0.082],
+            [0.17, 0.002, 0.003],
+          ],
+          18,
+          0.88,
+        )
+        cyl(g, rubber, 0, -0.097, 0, 0.081, 0.031).scale.z = 1.11
+        disc(g, 0, 0.061, 0.105, 0.035)
+      },
+      s * 0.17,
+      -0.16 - footZ * 0.82,
+    )
+    const shin = segment(
+      'Perna',
+      s * 0.194,
+      0.304,
+      0.031 + footZ * 0.75,
+      0.116,
+      0.391,
+      0.135,
+      4.1,
+      (g) => {
+        sphere(g, rubber, 0, 0.168, 0, 0.071, 0.075, 0.073)
+        box(g, charcoal, 0, 0.167, 0.055, 0.096, 0.093, 0.046, 0.021)
+        cyl(g, orange, 0, -0.012, 0, 0.07, 0.284, 0.05)
+        cyl(g, charcoal, 0, -0.13, 0, 0.054, 0.033)
+        cyl(g, edge, 0, 0.071, 0, 0.068, 0.016)
+        cyl(g, rubber, 0, -0.171, 0, 0.05, 0.078)
+        disc(g, 0, 0.17, 0.08, 0.031)
+      },
+      s * 0.108,
+      0.155 - footZ * 1.37,
+    )
+    const foot = segment('Pé', s * 0.217, 0.064, 0.048 + footZ, 0.136, 0.123, 0.273, 1.65, (g) => {
+      box(g, rubber, 0, -0.026, 0, 0.136, 0.073, 0.272, 0.027)
+      box(g, charcoal, 0, 0.016, -0.019, 0.13, 0.08, 0.226, 0.032)
+      box(g, orange, 0, 0.008, 0.082, 0.125, 0.05, 0.095, 0.022)
+      box(g, steel, 0, -0.029, 0.133, 0.094, 0.016, 0.008, 0.003)
+    })
+    hinge(hip, thigh, pos(s * 0.105, 0.86), up, 1.21, 0.41)
+    flex(thigh, shin, pos(s * 0.17, 0.48, 0.066 + footZ * 0.54), rot, true)
+    hinge(shin, foot, pos(s * 0.217, 0.121, footZ), up, 0.52, 0.3)
+    const upper = segment(
+      'Braço',
+      s * 0.264,
+      1.293,
+      0.012,
+      0.122,
+      0.319,
+      0.133,
+      2.76,
+      (g) => {
+        sphere(g, rubber, 0, 0.14, 0, 0.075)
+        cyl(g, orange, 0, -0.009, 0, 0.076, 0.232, 0.057)
+        cyl(g, edge, 0, 0.092, 0, 0.077, 0.018)
+        cyl(g, charcoal, 0, -0.088, 0, 0.063, 0.038)
+        disc(g, 0, 0.035, 0.074, 0.039)
+      },
+      s * 0.187,
+      -0.084,
+    )
+    const lower = segment(
+      'Antebraço',
+      s * 0.307,
+      1.008,
+      0.072,
+      0.113,
+      0.26,
+      0.122,
+      2,
+      (g) => {
+        sphere(g, rubber, 0, 0.137, 0, 0.066)
+        cyl(g, orange, 0, 0, 0, 0.062, 0.212, 0.042)
+        cyl(g, steel, 0, 0.092, 0, 0.063, 0.021)
+        cyl(g, rubber, 0, -0.107, 0, 0.047, 0.045)
+      },
+      s * 0.088,
+      -0.367,
+    )
+    const palm = segment(
+      'Mão',
+      s * 0.31,
+      0.819,
+      0.144,
+      0.097,
+      0.147,
+      0.104,
+      1.06,
+      (g) => {
+        box(g, charcoal, 0, 0, 0, 0.089, 0.143, 0.097, 0.031)
+        box(g, orange, s * 0.029, 0.012, 0, 0.045, 0.098, 0.088, 0.018)
+        for (let i = -1; i <= 1; i++) box(g, rubber, 0, -0.043, i * 0.029, 0.085, 0.055, 0.026, 0.011)
+      },
+      -s * 0.19,
+      -0.31,
+    )
+    hinge(torso, upper, pos(s * 0.226, 1.436), v(s, 0, 0).applyQuaternion(rot), 1.91, 1.03)
+    flex(upper, lower, pos(s * 0.294, 1.14, 0.026), rot, false)
+    hinge(lower, palm, pos(s * 0.32, 0.89, 0.121), up, 0.57, 0.39)
+  }
+  target.origin = v(x, 0, z)
+  target.spawn = target.origin.clone()
+  target.bindRot = rot.clone()
+  target.inv = rot.clone().invert()
+  target.bindInv = target.inv.clone()
+  target.weapon = weaponProp(target)
+  target.home = target.parts.map((o) =>
+    o.g.position.clone().sub(target.origin).applyQuaternion(target.inv),
+  )
+  const hat = headwear(id)
+  if (hat) {
+    target.hat = hat
+    hat.owner = target
+    hat.sh = shadow(0, 0, hat.w * 2.1, hat.d * 2.1)
+    hat.body = new C.Body({
+      mass: 0.23,
+      shape: id === 0 ? new C.Cylinder(0.102, 0.17, hat.h, 12) : new C.Box(V(0.104, 0.054, 0.122)),
+      collisionFilterGroup: 4,
+      collisionFilterMask: 1,
+      angularDamping: 0.45,
+      linearDamping: 0.32,
+      sleepSpeedLimit: 0.17,
+      sleepTimeLimit: 0.38,
+    })
+    lookup.set(hat.g, hat)
+  }
+  prepareWardrobe(target)
+  for (const o of target.parts)
+    o.uniform.traverse((m) => {
+      if (m.isMesh) lookup.set(m, o)
+    })
+  return target
+}
+// A prop has no trigger or projectile logic. While held it follows the
+// hands. On release it becomes a separate rigid body with a central pivot.
+function weaponProp(a) {
+  const pump = a.id === 1
+  const offset = v(0, 0.042, pump ? -0.179 : -0.122)
+  const g = new T.Group()
+  const model = longGun(pump)
+  model.position.copy(offset).negate()
+  g.add(model)
+  const d = pump ? 1.005 : 0.898
+  const prop = {
+    carrier: a,
+    name: pump ? 'Escopeta' : 'Carabina',
+    g: cast(g),
+    offset,
+    h: 0.19,
+    sh: shadow(0, 0, 0.77, 0.62),
+    loose: false,
+    body: new C.Body({
+      mass: 3.22,
+      shape: new C.Box(V(0.04, 0.095, d * 0.5)),
+      collisionFilterGroup: 8,
+      collisionFilterMask: 1,
+      angularDamping: 0.59,
+      linearDamping: 0.37,
+      sleepSpeedLimit: 0.18,
+      sleepTimeLimit: 0.44,
+    }),
+  }
+  lookup.set(g, prop)
+  return prop
+}
+
+function dropWeapon(a, direction, factor, direct) {
+  const prop = a.weapon
+  if (!a.patrol || prop.loose) return
+  const b = prop.body
+  prop.loose = true
+  a.patrol.disarmedAt = a.time
+  prop.sh.visible = true
+  b.position.copy(prop.g.position)
+  b.quaternion.copy(prop.g.quaternion)
+  b.aabbNeedsUpdate = true
+  b.velocity.copy(a.parts[1].momentum)
+  b.velocity.vadd(cv(direction).scale((direct ? 1.4 : 0.28) * factor), b.velocity)
+  b.velocity.vadd(cv(v(-0.52, 0, 0.32).applyQuaternion(a.rot)), b.velocity)
+  b.angularVelocity.set(1.4, -2.8, a.lean * 3.8)
+  sim.addBody(b)
+  b.wakeUp()
+  sync(prop)
+}
+export function initPhysics(onLand) {
+  for (const wall of barricades) {
+    const { x, z, w, h, d } = wall
+    wall.body = new C.Body({
+      mass: 0,
+      position: V(x, h / 2, z),
+      shape: new C.Box(V(w / 2, h / 2, d / 2)),
+    })
+    wall.name = 'Barreira'
+    wall.fixed = true
+    lookup.set(wall.g, wall)
+  }
+  let ground = new C.Body({ mass: 0, shape: new C.Plane() })
+  ground.quaternion.setFromEuler(-half, 0, 0)
+  sim.addBody(ground)
+  if (onLand)
+    ground.addEventListener('collide', ({ body, contact }) => {
+      const a = body.actor
+      if (!a?.fallen || !a.human || sim.time < a.landing) return
+      const speed = Math.abs(contact.getImpactVelocityAlongNormal())
+      if (speed < 1.55 || body.mass < 2) return
+      const pt = body.position.vadd(body === contact.bi ? contact.ri : contact.rj)
+      a.landing = sim.time + 0.22
+      onLand(v(pt.x, 0.023, pt.z), clamp((speed * Math.sqrt(body.mass)) / 10, 0.3, 1))
+    })
+  for (const { x, y, z, w, h, d } of [
+    ...solids,
+    { x: 0, y: 3, z: -9.75, w: 18, h: 6, d: 1 },
+    { x: -8, y: 3, z: 0, w: 0.5, h: 6, d: 20 },
+    { x: 8, y: 3, z: 0, w: 0.5, h: 6, d: 20 },
+  ])
+    sim.addBody(new C.Body({ mass: 0, position: V(x, y, z), shape: new C.Box(V(w / 2, h / 2, d / 2)) }))
+  for (let p of movables) {
+    p.name = p.cylinder ? 'Barril' : 'Caixa'
+    register(p)
+  }
+  dummy(0, 0, 0, 0)
+  dummy(-1.93, -2.93, 0.39, 1)
+  dummy(2.218, -1.71, -0.49, 2)
+  resetPhysics()
+}
+function sync(o) {
+  let { g, body, sh, h } = o
+  g.position.copy(body.position)
+  g.quaternion.copy(body.quaternion)
+  sh.position.x = body.position.x
+  sh.position.z = body.position.z
+  let a = clamp(body.position.y - h / 2, 0, 2)
+  sh.material.opacity = (o.target ? 0.71 : 0.93) * Math.exp(-a * 4.71)
+  sh.scale.setScalar(1 + a * 0.66)
+}
+function loseHat(a, direction, force, direct = false) {
+  const hat = a.hat
+  if (!hat || hat.loose) return
+  hat.loose = true
+  const { g, body: b } = hat
+  const head = a.parts[0]
+  world.attach(g)
+  hat.sh.visible = true
+  b.position.copy(g.position)
+  b.quaternion.copy(g.quaternion)
+  b.aabbNeedsUpdate = true
+  // It clears the actor's head before colliding with the other limbs.
+  b.collisionFilterMask = 1
+  hat.clearAt = sim.time + 0.245
+  const side = head.body.vectorToWorldFrame(V(a.lean, 0, 0))
+  b.velocity.copy(head.momentum)
+  b.velocity.scale(0.58, b.velocity)
+  b.velocity.vadd(cv(direction).scale(clamp(force, 0.45, 1.4) * (direct ? 3.25 : 1.26)), b.velocity)
+  b.velocity.vadd(side.scale(direct ? 0.32 : 0.86), b.velocity)
+  b.velocity.y = direct ? 1.46 : 0.91
+  b.angularVelocity.set(direct ? -8 : -4.5, 2.4, a.lean * 4.6)
+  sim.addBody(b)
+  b.wakeUp()
+  sync(hat)
+}
+export function resetPhysics(human = false, armed = false) {
+  for (const wall of barricades) {
+    wall.g.visible = wall.sh.visible = armed
+    if (armed && !wall.body.world) sim.addBody(wall.body)
+    if (!armed && wall.body.world) sim.removeBody(wall.body)
+  }
+  for (const t of targets) {
+    t.origin.copy(t.spawn)
+    t.rot.copy(t.bindRot)
+    t.inv.copy(t.bindInv)
+    resetActor(t, human || armed)
+    const weapon = t.weapon
+    if (weapon.loose) sim.removeBody(weapon.body)
+    weapon.loose = false
+    weapon.previous = null
+    weapon.sh.visible = false
+    weapon.g.removeFromParent()
+    if (armed) {
+      startPatrol(t)
+      world.add(weapon.g)
+    }
+    t.heel = null
+    const hat = t.hat
+    if (!hat) continue
+    if (hat.loose) sim.removeBody(hat.body)
+    hat.loose = false
+    hat.sh.visible = false
+    hat.g.removeFromParent()
+    hat.g.position.set(0, hat.height, 0)
+    hat.g.quaternion.identity()
+    if (t.human) t.parts[0].g.add(hat.g)
+  }
+  for (let o of bodies) {
+    let b = o.body
+    b.position.copy(o.start)
+    b.quaternion.copy(o.rotation)
+    b.velocity.setZero()
+    b.angularVelocity.setZero()
+    b.force.setZero()
+    b.torque.setZero()
+    b.aabbNeedsUpdate = true
+    if (o.target) {
+      b.type = C.Body.STATIC
+      b.invMass = 0
+    }
+    b.sleep()
+    sync(o)
+  }
+  updateActors(0)
+  sim.broadphase.dirty = true
+}
+export function updateActors(dt) {
+  for (const a of targets) {
+    if (!a.human) continue
+    if (a.ground && a.hp > 0 && dt > 0) moveGround(a, dt)
+    else if (!a.fallen) animateActor(a, dt)
+    else continue
+    for (const o of a.parts) sync(o)
+    sim.broadphase.dirty = true
+  }
+}
+export function alertActors(source = v(0, 1.64, 5)) {
+  for (const a of targets) {
+    if (!a.human || a.fallen) continue
+    incoming(a, source)
+    if (a.alert > 0.85 && a.since > 0.8) a.alert = 0
+  }
+}
+function activate(a) {
+  for (const p of a.parts) {
+    const b = p.body
+    b.type = C.Body.DYNAMIC
+    b.updateMassProperties()
+    b.updateInertiaWorld(true)
+    b.wakeUp()
+    if (a.human) {
+      b.velocity.copy(p.momentum)
+      b.angularVelocity.copy(p.spin)
+    }
+  }
+}
+function supportGround(a) {
+  captureGround(a, sim.constraints)
+  for (const { body: b } of a.parts) {
+    b.type = C.Body.STATIC
+    b.invMass = 0
+    b.sleep()
+  }
+  sim.broadphase.dirty = true
+}
+function release(a) {
+  const { knee, impulses, direction, factor } = a.collapse
+  if (knee || factor >= 0.65 || impulses.length > 1) loseHat(a, direction, factor)
+  a.collapse = null
+  activate(a)
+  const chest = a.parts[1].body
+  const pelvis = a.parts[3].body
+  const response = a.reaction
+  // Preserve some of the incoming stride when the feet lose purchase.
+  const drift = cv(response.motion.clone().applyQuaternion(a.rot)).scale(0.38)
+  drift.y = 0
+  for (const { body } of a.parts) body.velocity.vadd(drift, body.velocity)
+  if (knee) {
+    // The torso continues across the yielding leg as support shifts.
+    const unbalance = pelvis.vectorToWorldFrame(V(response.side, 0, (response.forward - 0.8) * 1.45))
+    chest.applyImpulse(unbalance.scale(6.4), V(0, 0.12, 0))
+    pelvis.applyImpulse(unbalance.scale(3.2))
+  }
+  for (const { body, local, impulse } of impulses) {
+    body.applyImpulse(impulse, body.vectorToWorldFrame(local))
+    limitSpin(body)
+  }
+}
+function limitSpin(b) {
+  if (b.angularVelocity.lengthSquared() > 196) {
+    b.angularVelocity.normalize()
+    b.angularVelocity.scale(14, b.angularVelocity)
+  }
+}
+export function stepPhysics(dt) {
+  for (const a of targets) {
+    // Ground friction varies with the contact patch. Keep the short
+    // withdrawal local to the foot and stop it once the heel is clear.
+    if (a.heel) {
+      const h = a.heel
+      const retreat = h.origin.vsub(h.body.position).dot(h.front)
+      h.age += dt
+      if (h.age >= 0.16) a.heel = null
+      else {
+        const targetSpeed = clamp((h.distance - retreat) * 17, 0, 1.7)
+        const speed = -h.body.velocity.dot(h.front)
+        const change = clamp(targetSpeed - speed, -33 * dt, 68 * dt)
+        if (change > 0 && retreat < h.distance && h.age < 0.12)
+          h.body.applyImpulse(h.front.scale(-change * h.body.mass).vadd(V(0, change * 1.48, 0)))
+        else if (change < 0 && retreat > h.distance * 0.65)
+          h.body.applyImpulse(h.front.scale(-change * h.body.mass))
+      }
+    }
+    if (!a.collapse) continue
+    animateActor(a, dt)
+    for (const o of a.parts) sync(o)
+    sim.broadphase.dirty = true
+    if (a.since >= a.collapse.duration) release(a)
+  }
+  sim.step(dt)
+  // Sleep a grounded, quiet articulated body as a unit. Per-bone sleep
+  // alone can pin a limb while its neighbours still correct the joint.
+  for (const a of targets) {
+    if (!a.fallen || a.collapse || a.parts.every((p) => p.body.sleepState === C.Body.SLEEPING)) continue
+    const still = a.parts.every(
+      ({ body: b }) => b.velocity.lengthSquared() < 0.0049 && b.angularVelocity.lengthSquared() < 0.25,
+    )
+    a.quiet = still ? a.quiet + dt : 0
+    // A resting body can rock on a folded elbow or a crate. Check the
+    // entire core over a longer window instead of waiting for every
+    // fingertip to be quiet in the same frame.
+    const core = a.parts.slice(0, 4)
+    const resting = core.every(
+      ({ body: b }) => b.velocity.lengthSquared() < 0.052 && b.angularVelocity.lengthSquared() < 1.44,
+    )
+    a.supported = resting ? a.supported + dt : 0
+    if (
+      (a.quiet >= 0.36 || a.supported >= 0.69) &&
+      // Contacts with the floor disappear as individual limbs sleep.
+      (a.parts.some((p) => p.body.sleepState === C.Body.SLEEPING) ||
+        sim.contacts.some(
+          (c) => (c.bi.actor === a && c.bj.actor !== a) || (c.bj.actor === a && c.bi.actor !== a),
+        ))
+    ) {
+      for (const part of a.parts) part.body.sleep()
+      a.quiet = 0
+    }
+  }
+  for (const { weapon } of targets) if (weapon.loose) sync(weapon)
+  for (const { hat } of targets)
+    if (hat?.loose) {
+      if (sim.time > hat.clearAt) hat.body.collisionFilterMask = -1
+      sync(hat)
+    }
+  for (let o of bodies) if (o.body.type === C.Body.DYNAMIC) sync(o)
+  for (const a of targets) {
+    if (!a.human || !a.fallen || !a.hp || a.collapse || a.ground) continue
+    const chest = a.parts[1].body,
+      hip = a.parts[3].body
+    const low = chest.position.y < 0.57 && hip.position.y < 0.54
+    const stable = [chest, hip].every(
+      (b) => b.velocity.lengthSquared() < 0.12 && b.angularVelocity.lengthSquared() < 3.24,
+    )
+    const supported =
+      a.parts.some(({ body: b }) => b.sleepState === C.Body.SLEEPING) ||
+      sim.contacts.some(
+        (c) => (c.bi.actor === a && c.bj.actor !== a) || (c.bj.actor === a && c.bi.actor !== a),
+      )
+    a.floorTime = low && stable && supported ? a.floorTime + dt : 0
+    if (a.floorTime >= 0.17 || a.parts.every((p) => p.body.sleepState === C.Body.SLEEPING))
+      supportGround(a)
+  }
+}
+export function hitTest(ray) {
+  world.updateMatrixWorld()
+  const objects = [...parts, ...staticObjects]
+  for (const wall of barricades) if (wall.g.visible) objects.push(wall.g)
+  for (const actor of targets) if (actor.patrol) objects.push(actor.weapon.g)
+  for (const { hat } of targets) if (hat?.loose) objects.push(hat.g)
+  const h = ray.intersectObjects(objects, true)[0]
+  if (!h) return null
+  let node = h.object
+  while (node && !lookup.has(node)) node = node.parent
+  const obj = lookup.get(node)
+  const normal = h.face.normal.clone().transformDirection(h.object.matrixWorld)
+  return { ...h, obj, normal, label: obj ? obj.name : normal.y > 0.8 ? 'Piso' : 'Estrutura' }
+}
+export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], central = true) {
+  const o = hit.obj
+  if (!o || o.fixed) return false
+  const target = o.target,
+    b = o.body
+  if (o.carrier) {
+    if (!o.loose) dropWeapon(o.carrier, direction, factor, true)
+    else {
+      b.wakeUp()
+      b.applyImpulse(cv(direction).scale(2 * factor), cv(hit.point).vsub(b.position))
+      limitSpin(b)
+    }
+    return false
+  }
+  if (o.owner) {
+    if (!o.loose) loseHat(o.owner, direction, factor, true)
+    else {
+      b.wakeUp()
+      b.applyImpulse(cv(direction).scale(0.5 * factor), cv(hit.point).vsub(b.position))
+      limitSpin(b)
+    }
+    return false
+  }
+  const leg = ['Coxa', 'Perna', 'Pé'].includes(o.name)
+  const impulse = target ? Math.min(o.mass * (leg ? 2.45 : 3.35), leg ? 12 : 24) : o.cylinder ? 23 : 8
+  const first = target && !target.fallen
+  if (first && target.human) {
+    target.alert = 8
+    const load = gun.legLoad * (central ? 1 : 0.5)
+    wound(target, o, hit, direction, damage, factor, load)
+    if (o.rigIndex === 0) loseHat(target, direction, factor)
+    if (target.collapse || target.kind === 'arm') dropWeapon(target, direction, factor, false)
+    if (!target.collapse) return false
+    target.fallen = true
+    target.collapse.duration *= clamp(Math.sqrt(9.81 / Math.abs(sim.gravity.y)), 0.72, 1.75)
+    target.collapse.impulses = []
+    target.collapse.direction = direction.clone()
+    target.collapse.factor = factor
+  } else if (target?.human && target.hp > 0) {
+    // A downed NPC may still have health. Each pellet transfers damage
+    // once, without restarting the collapse or standing the actor up.
+    takeDamage(target, o, damage)
+    target.floorTime = 0
+    if (target.ground) {
+      target.ground = null
+      activate(target)
+    }
+  }
+  if (target?.collapse) {
+    // Keep the hit in bone coordinates while the last support step plays.
+    // Pellets in a single volley share that step and each transfer momentum.
+    const fall = target.collapse
+    if (o.name === 'Pé' && (o.rigIndex < 10 ? -1 : 1) === fall.knee) target.foot = fall.knee
+    const impulseScale = (fall.knee ? 0.43 : 1.12) * factor
+    fall.impulses.push({
+      body: b,
+      local: b.pointToLocalFrame(cv(hit.point)).scale(0.78),
+      impulse: cv(direction).scale(impulse * impulseScale),
+    })
+    if (target.since > 0.055) release(target)
+    return first
+  }
+  if (first) {
+    target.fallen = true
+    activate(target)
+    const chest = target.parts[1].body,
+      pelvis = target.parts[3].body
+    const sign = target.parts.indexOf(o) < 10 ? -1 : 1
+    const lateral = pelvis.vectorToWorldFrame(V(1, 0, 0))
+    const front = pelvis.vectorToWorldFrame(V(0, 0, 1))
+    const contact = cv(hit.point).vsub(chest.position)
+    const side = clamp(contact.dot(lateral), -0.26, 0.26)
+    const response = (target.reaction = balance(
+      target,
+      leg,
+      leg ? sign : side < 0 ? -1 : 1,
+      factor,
+      true,
+    ))
+    const sway = response.side
+    if (leg) {
+      // Loss of support on one side. The ankle can move while the
+      // opposite foot remains loaded. No forced torso rotation.
+      const i = sign < 0 ? 4 : 10
+      const flexion = clamp(factor, 0.34, 1.35)
+      if (o.name === 'Pé') {
+        // Free the heel before the thigh turns. The opposite foot bears
+        // the load while the torso tips over the forward edge of support.
+        const ankle = target.parts[i + 2].body
+        target.heel = {
+          body: ankle,
+          front,
+          origin: ankle.position.clone(),
+          age: 0,
+          distance: (0.1 + 0.085 * flexion) * response.step,
+        }
+        ankle.applyImpulse(front.scale(-2.45 * flexion).vadd(V(0, 2.65 * flexion, 0)))
+        target.parts[i + 1].body.applyImpulse(front.scale(-3.6 * flexion), V(0, -0.13, 0))
+        target.parts[i].body.applyImpulse(front.scale(3.2 * flexion), V(0, -0.13, 0))
+        chest.applyImpulse(
+          front.scale(10.55 + 3.25 * response.forward).vadd(lateral.scale(sway * 8)),
+          V(0, 0.12, 0),
+        )
+        pelvis.applyImpulse(front.scale(5.7 + 1.45 * response.forward).vadd(lateral.scale(sway * 5.6)))
+      } else {
+        target.parts[i].body.applyImpulse(front.scale(4 * flexion), V(0, -0.15, 0))
+        target.parts[i + 1].body.applyImpulse(front.scale(-4.5 * flexion), V(0, -0.14, 0))
+        pelvis.applyImpulse(
+          lateral.scale(sway * 5.7 * flexion).vadd(front.scale(-2.4)),
+          lateral.scale(sign * 0.1),
+        )
+        chest.applyImpulse(front.scale(4.6 * response.forward).vadd(lateral.scale(sway * 6.2)))
+      }
+    } else {
+      let d = cv(direction)
+      d.y *= 0.25
+      chest.applyImpulse(
+        d.scale(25 * factor).vadd(lateral.scale(7.8 * sway)),
+        lateral.scale(side * 0.72 + 0.22 * response.turn),
+      )
+      pelvis.applyImpulse(d.scale(6 * factor))
+    }
+    for (const i of [7, 13]) {
+      const sideSign = i === 7 ? -1 : 1
+      target.parts[i].body.applyImpulse(
+        lateral
+          .scale(sideSign * (leg ? 2.7 : 1.6) * response.reach)
+          .vadd(front.scale(1.9 * response.forward + sideSign * 6 * response.turn)),
+        V(0, -0.13, 0),
+      )
+    }
+  }
+  if (target) {
+    for (const part of target.parts) part.body.wakeUp()
+    target.quiet = target.supported = 0
+  } else b.wakeUp()
+  const offset = cv(hit.point).vsub(b.position)
+  offset.scale(0.78, offset)
+  b.applyImpulse(cv(direction).scale(impulse * factor), offset)
+  limitSpin(b)
+  return !!first
+}
+export function downCount() {
+  return targets.filter((t) => t.fallen).length
+}

@@ -1,0 +1,30 @@
+# Dependências e resultados de testes
+node_modules/
+coverage/
+playwright-report/
+test-results/
+captures/
+*.log
+
+# Configuração local, credenciais e hospedagem
+.env
+.env.*
+!.env.example
+.openai/
+*.pem
+*.key
+.npmrc
+
+# Arquivos pessoais e exportações
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+scratch/
+*.zip
+*.mp4
+CONTEXTO-IA.md
+
+# O HTML portátil é o único artefato distribuído com o código
+dist/*
+!dist/index.html

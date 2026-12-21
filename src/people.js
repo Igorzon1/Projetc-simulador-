@@ -1,0 +1,979 @@
+import { patrolStep, gaitAnkle } from './patrol.js'
+import { balance, range } from './balance.js'
+import {
+  T,
+  mat,
+  v,
+  group,
+  sphere,
+  box,
+  cyl,
+  line,
+  loft,
+  mesh,
+  PI,
+  clamp,
+  half,
+  cast,
+  batch,
+} from './engine.js'
+const fabric = (c, s = 1.92) => mat(c, 'cloth', s, 4, 0.025)
+const hide = (c, p = 0.05) => mat(c, 'grain', 1.46, 4, p)
+const black = hide(0x161820),
+  charcoal = fabric(0x25292c),
+  white = hide(0xe4d9bd),
+  silver = mat(0x8e9393, 'steel', 1.15, 4, 0.43)
+const shades = hide(0x131820, 0.34)
+const model = [
+  { top: 0xc34e25, trim: 0x68241d, pants: 0x415163, skin: 0xb97953, hair: 0x301f1b },
+  { top: 0x358878, trim: 0x22463a, pants: 0x91704d, skin: 0x885037, hair: 0x211917 },
+  { top: 0xe3b761, trim: 0x6d4c29, pants: 0x303b48, skin: 0xcd8860, hair: 0x543527 },
+]
+function cloth(g, m, rings, k = 0.003, power = 0.89) {
+  return loft(g, m, rings, 24, power, ([x, y, z], a, i) => {
+    const w = k * (Math.sin(7 * a + i * 0.53) + 0.53 * Math.cos(4 * a - i * 1.3))
+    return [x + w * Math.sin(a), y + k * Math.sin(a * 3 + i), z - w * Math.cos(a)]
+  })
+}
+function face(g, id, skin, hair, trim) {
+  const lips = hide([0x764330, 0x502921, 0x934f37][id])
+  const beard = id !== 1
+  cyl(g, skin, 0, -0.134, -0.02, 0.065, 0.144, 0.069)
+  loft(
+    g,
+    skin,
+    [
+      [-0.121, 0, 0, 0.055],
+      [-0.113, 0.046, 0.054, 0.049],
+      [-0.077, 0.073, 0.084, 0.019],
+      [-0.045, 0.081, 0.091, 0.013],
+      [-0.012, 0.087, 0.099, 0.008],
+      [0.016, 0.087, 0.096, 0.005],
+      [0.049, 0.09, 0.103, 0],
+      [0.082, 0.081, 0.09, -0.004],
+      [0.104, 0.048, 0.071, -0.012],
+      [0.113, 0, 0],
+    ],
+    32,
+    0.78,
+  )
+  for (let s of [-1, 1]) {
+    sphere(g, skin, 0.087 * s, -0.021, -0.004, 0.014, 0.031, 0.021)
+    sphere(g, lips, 0.093 * s, -0.019, 0.008, 0.006, 0.017, 0.011)
+    sphere(g, skin, 0.043 * s, -0.027, 0.084, 0.034, 0.028, 0.016)
+    let brow = sphere(g, hair, 0.038 * s, 0.018, 0.098, 0.034, 0.008, 0.006)
+    brow.rotation.z = s * 0.15
+    sphere(g, white, 0.038 * s, 0.001, 0.099, 0.018, 0.006, 0.004)
+    sphere(g, black, 0.036 * s, 0, 0.103, 0.007, 0.006, 0.003, 10)
+    if (id !== 2) {
+      let lens = box(g, shades, 0.042 * s, -0.001, 0.109, 0.073, 0.038, 0.014, 0.006)
+      lens.rotation.y = 0.22 * s
+      box(g, black, 0.083 * s, 0.007, 0.047, 0.009, 0.009, 0.104).rotation.y = -s * 0.094
+    }
+  }
+  loft(
+    g,
+    skin,
+    [
+      [-0.04, 0.012, 0.014, 0.109],
+      [-0.033, 0.019, 0.018, 0.108],
+      [-0.018, 0.012, 0.015, 0.106],
+      [0.021, 0.01, 0.009, 0.1],
+    ],
+    16,
+  )
+  if (id !== 2) box(g, black, 0, 0.007, 0.115, 0.026, 0.008, 0.008)
+  if (beard) {
+    loft(
+      g,
+      hair,
+      [
+        [-0.137, 0.01, 0.01, 0.06],
+        [-0.124, 0.054, 0.059, 0.049],
+        [-0.092, 0.076, 0.091, 0.021],
+        [-0.072, 0.081, 0.092, 0.012],
+        [-0.049, 0.082, 0.082, 0.01],
+      ],
+      24,
+      0.82,
+      ([x, y, z], a, i) => [x, y + (i === 4 ? Math.cos(a) * 0.021 : 0), z],
+    )
+    for (let s of [-1, 1]) {
+      sphere(g, hair, s * 0.024, -0.052, 0.105, 0.03, 0.011, 0.009).rotation.z = -s * 0.24
+      box(g, hair, 0.082 * s, -0.018, 0.041, 0.011, 0.099, 0.021, 0.005)
+    }
+  }
+  sphere(g, lips, 0, -0.067, 0.108, 0.031, 0.005, 0.005)
+  sphere(g, hair, 0, 0.065, -0.016, 0.096, 0.062, 0.112)
+  sphere(g, hair, 0, 0.003, -0.073, 0.085, 0.081, 0.047)
+  if (id === 1) {
+    sphere(g, charcoal, 0, 0.071, -0.009, 0.106, 0.08, 0.124)
+    cyl(g, charcoal, 0, 0.053, 0, 0.105, 0.046, 0.104, 32).scale.z = 1.17
+    box(g, trim, 0, 0.055, 0.123, 0.053, 0.024, 0.003)
+  } else {
+    for (let i = -5; i < 6; i++)
+      sphere(g, hair, 0.014 * i, 0.094 - 0.001 * i * i, 0.048, 0.023, 0.035, 0.049, 10)
+  }
+}
+// A separate transform lets the brim catch a shot independently of the head.
+export function headwear(id) {
+  if (id === 1) return null
+  const g = new T.Group()
+  if (id === 2) {
+    const trim = fabric(model[id].trim)
+    sphere(g, trim, 0, -0.012, -0.008, 0.108, 0.067, 0.126)
+    sphere(g, trim, 0, -0.039, 0.125, 0.101, 0.009, 0.074)
+    box(g, white, 0, -0.009, 0.113, 0.041, 0.016, 0.006)
+  } else {
+    const felt = fabric(0x99663c)
+    const leather = hide(0x392624)
+    loft(
+      g,
+      felt,
+      [
+        [-0.046, 0, 0],
+        [-0.046, 0.109, 0.127],
+        [-0.046, 0.176, 0.194],
+        [-0.042, 0.183, 0.2],
+        [-0.035, 0.181, 0.2],
+        [-0.035, 0.109, 0.127],
+        [0.019, 0.106, 0.124],
+        [0.056, 0.088, 0.109],
+        [0.063, 0.075, 0.097],
+        [0.046, 0.062, 0.082],
+        [0.044, 0, 0],
+      ],
+      48,
+      1,
+      ([x, y, z], a, i) => [
+        x,
+        y + (i >= 2 && i <= 4 ? x * x * 1.18 - z * 0.047 : i > 6 ? -x * x * 0.81 : 0),
+        z,
+      ],
+    )
+    cyl(g, leather, 0, -0.014, 0, 0.11, 0.028, 0.112, 36).scale.z = 1.17
+    box(g, mat(0xe2ab5b, 'steel', 1.37, 4, 0.45), 0.108, -0.013, 0.012, 0.01, 0.022, 0.034, 0.003)
+  }
+  return {
+    g: cast(batch(g)),
+    name: id === 0 ? 'Chapéu' : 'Boné',
+    height: id === 0 ? 0.105 : 0.087,
+    w: id === 0 ? 0.35 : 0.214,
+    h: 0.107,
+    d: id === 0 ? 0.39 : 0.25,
+  }
+}
+function human(index, id) {
+  const choice = model[id],
+    top = fabric(choice.top),
+    trim = fabric(choice.trim),
+    pants = fabric(choice.pants)
+  const skin = hide(choice.skin),
+    hair = hide(choice.hair),
+    g = new T.Group()
+  const s = index >= 10 ? 1 : -1
+  if (index === 0) face(g, id, skin, hair, trim)
+  else if (index === 1) {
+    cloth(
+      g,
+      top,
+      [
+        [-0.239, 0.164, 0.121],
+        [-0.204, 0.169, 0.123],
+        [-0.16, 0.17, 0.121],
+        [-0.146, 0.167, 0.118],
+        [-0.094, 0.177, 0.125],
+        [-0.04, 0.194, 0.132],
+        [0.047, 0.216, 0.143],
+        [0.109, 0.221, 0.128],
+        [0.139, 0.211, 0.109],
+        [0.164, 0.169, 0.097],
+        [0.181, 0.087, 0.084],
+        [0.175, 0.001, 0.001],
+      ],
+      0.0036,
+    )
+    cyl(g, trim, 0, 0.175, 0, 0.092, 0.018, 0.099).scale.z = 0.99
+    if (id === 0) {
+      // Short-sleeved work shirt, placket, pockets and stitching
+      box(g, trim, 0, -0.007, 0.13, 0.019, 0.32, 0.015, 0.005)
+      for (let j = 0; j < 5; j++) sphere(g, silver, 0, 0.117 - j * 0.064, 0.144, 0.004, 0.004, 0.003, 8)
+      for (const k of [-1, 1]) {
+        box(g, top, k * 0.087, 0.044, 0.136, 0.094, 0.085, 0.012, 0.006).rotation.y = k * 0.24
+        box(g, trim, k * 0.087, 0.073, 0.144, 0.097, 0.013, 0.009, 0.003).rotation.y = k * 0.24
+        box(g, trim, k * 0.064, 0.133, 0.106, 0.095, 0.057, 0.012, 0.004).rotation.z = k * -0.56
+      }
+    } else if (id === 1) {
+      line(
+        g,
+        silver,
+        [
+          [-0.078, 0.171, 0.044],
+          [-0.055, 0.119, 0.129],
+          [0, 0.062, 0.149],
+          [0.055, 0.119, 0.129],
+          [0.078, 0.171, 0.044],
+        ],
+        0.004,
+      )
+      box(g, silver, 0, 0.047, 0.148, 0.018, 0.03, 0.006)
+    } else {
+      for (let k of [-1, 1]) {
+        box(g, charcoal, k * 0.101, -0.016, 0.13, 0.167, 0.294, 0.037, 0.014).rotation.y = k * 0.36
+        box(g, charcoal, k * 0.121, 0.139, 0.014, 0.09, 0.063, 0.185, 0.022)
+        box(g, trim, k * 0.084, -0.097, 0.157, 0.112, 0.074, 0.019, 0.008).rotation.y = k * 0.31
+        box(g, charcoal, k * 0.084, -0.073, 0.172, 0.107, 0.017, 0.008).rotation.y = k * 0.31
+        box(g, trim, k * 0.072, 0.131, 0.125, 0.082, 0.071, 0.013, 0.005).rotation.z = k * -0.42
+      }
+      box(g, white, -0.089, 0.045, 0.157, 0.067, 0.02, 0.009)
+      for (const h of [0.031, -0.014]) box(g, charcoal, 0, h, 0.148, 0.075, 0.024, 0.017, 0.005)
+    }
+  } else if (index === 2) {
+    cloth(
+      g,
+      top,
+      [
+        [-0.114, 0.166, 0.121],
+        [-0.079, 0.168, 0.119],
+        [-0.058, 0.159, 0.116],
+        [-0.042, 0.17, 0.127],
+        [-0.012, 0.161, 0.119],
+        [0.021, 0.166, 0.128],
+        [0.06, 0.166, 0.122],
+        [0.121, 0.157, 0.114],
+        [0.134, 0.001, 0.001],
+      ],
+      0.0037,
+    )
+  } else if (index === 3) {
+    cloth(g, pants, [
+      [-0.112, 0.025, 0.04],
+      [-0.079, 0.149, 0.103],
+      [-0.021, 0.177, 0.129],
+      [0.067, 0.172, 0.125],
+      [0.1, 0.16, 0.119],
+      [0.1, 0.01, 0.01],
+    ])
+    cyl(g, black, 0, 0.049, 0, 0.176, 0.039, 0.178, 32).scale.z = 0.744
+    box(g, silver, 0, 0.048, 0.134, 0.071, 0.035, 0.01, 0.004)
+    for (const k of [-1, 1]) box(g, pants, k * 0.089, 0.049, 0.117, 0.017, 0.048, 0.01)
+  } else
+    switch ((index - 4) % 6) {
+      case 0:
+        cloth(
+          g,
+          pants,
+          [
+            [-0.223, 0, 0],
+            [-0.201, 0.064, 0.071],
+            [-0.18, 0.072, 0.083],
+            [-0.154, 0.078, 0.087],
+            [-0.12, 0.073, 0.085],
+            [-0.01, 0.089, 0.096],
+            [0.096, 0.097, 0.105],
+            [0.188, 0.095, 0.108],
+            [0.238, 0.071, 0.088],
+            [0.248, 0, 0],
+          ],
+          0.0046,
+        )
+        sphere(g, pants, 0, -0.184, 0, 0.071, 0.082, 0.083)
+        if (id !== 0) {
+          box(g, pants, s * 0.088, 0.01, 0, 0.023, 0.136, 0.109, 0.01)
+          box(g, charcoal, s * 0.096, 0.061, 0, 0.022, 0.024, 0.12)
+        }
+        break
+      case 1:
+        cloth(
+          g,
+          pants,
+          [
+            [-0.192, 0.049, 0.06],
+            [-0.161, 0.072, 0.079],
+            [-0.145, 0.073, 0.075],
+            [-0.128, 0.066, 0.067],
+            [-0.072, 0.06, 0.068],
+            [0.055, 0.08, 0.082],
+            [0.108, 0.073, 0.078],
+            [0.13, 0.074, 0.074],
+            [0.184, 0.073, 0.084],
+            [0.22, 0.024, 0.031],
+          ],
+          0.004,
+        )
+        break
+      case 2:
+        box(g, black, 0, -0.037, 0.011, 0.131, 0.056, 0.281, 0.021)
+        box(g, id === 0 ? hide(0x5b3729) : charcoal, 0, 0.001, 0.007, 0.13, 0.087, 0.268, 0.035)
+        box(g, charcoal, 0, 0.049, -0.051, 0.119, 0.096, 0.143, 0.028)
+        for (let j = 0; j < 4; j++)
+          box(g, trim, 0, 0.074 - 0.009 * j, 0.013 + 0.018 * j, 0.081, 0.006, 0.009)
+        break
+      case 3:
+        sphere(g, top, 0, 0.117, 0, 0.088, 0.091, 0.093)
+        cloth(
+          g,
+          top,
+          [
+            [-0.037, 0.069, 0.079],
+            [-0.033, 0.08, 0.084],
+            [-0.011, 0.079, 0.084],
+            [0.048, 0.086, 0.087],
+            [0.113, 0.088, 0.09],
+            [0.16, 0.077, 0.081],
+            [0.2, 0.02, 0.02],
+          ],
+          0.003,
+        )
+        cyl(g, trim, 0, -0.023, 0, 0.08, 0.013).scale.z = 1.08
+        loft(
+          g,
+          skin,
+          [
+            [-0.18, 0.02, 0.022],
+            [-0.143, 0.05, 0.053],
+            [-0.082, 0.063, 0.072],
+            [-0.047, 0.065, 0.077],
+            [0.032, 0.066, 0.07],
+          ],
+          18,
+        )
+        break
+      case 4:
+        loft(
+          g,
+          skin,
+          [
+            [-0.148, 0.03, 0.035],
+            [-0.102, 0.034, 0.041],
+            [-0.034, 0.041, 0.046],
+            [0.043, 0.055, 0.056],
+            [0.089, 0.061, 0.061],
+            [0.148, 0.052, 0.052],
+            [0.191, 0.015, 0.019],
+          ],
+          18,
+        )
+        if (s === 1) {
+          cyl(g, black, 0, -0.088, 0, 0.045, 0.026)
+          cyl(g, silver, 0.042, -0.087, 0, 0.02, 0.011).rotation.z = half
+        }
+        break
+      case 5:
+        sphere(g, skin, 0, 0.028, 0, 0.036, 0.063, 0.046)
+        sphere(g, skin, -s * 0.023, 0.026, 0.032, 0.015, 0.053, 0.016).rotation.x = -0.49
+        for (let j = -2; j < 2; j++)
+          sphere(
+            g,
+            skin,
+            -s * 0.008,
+            -0.034,
+            j * 0.019 + 0.009,
+            0.016,
+            0.049 - Math.abs(j) * 0.004,
+            0.012,
+            10,
+          ).rotation.z = -s * 0.27
+    }
+  return cast(batch(g))
+}
+export function prepareWardrobe(target) {
+  target.parts.forEach((o, i) => {
+    o.rigIndex = i
+    o.restQuaternion = o.g.quaternion.clone()
+    o.uniform = human(i, target.id)
+    o.dummy = new T.Group()
+    o.dummy.add(...o.g.children.slice())
+    o.g.add(o.dummy)
+  })
+}
+
+// Pose all segments around the same bind-pose pivots used by the solver.
+// An actor can switch to dynamic bodies at any point in a stagger.
+const quat = (x = 0, y = 0, z = 0) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'ZYX'))
+const smooth = (x) => {
+  x = clamp(x, 0, 1)
+  return x * x * (3 - 2 * x)
+}
+const pulse = (t, r, d) => smooth(t / r) * (1 - smooth((t - r) / d))
+export function resetActor(a, human) {
+  Object.assign(a, {
+    human,
+    patrol: null,
+    supported: 0,
+    fallen: false,
+    hp: 100,
+    time: 0,
+    phase: range(0, 6.28),
+    alertDelay: range(0.055, 0.235),
+    startle: range(0.65, 1.23),
+    reaction: null,
+    since: 8,
+    alert: 8,
+    leg: 0,
+    foot: 0,
+    ground: null,
+    floorTime: 0,
+    arm: 0,
+    legLoad: 0,
+    quiet: 0,
+    contact: v(),
+    lean: 1,
+    travel: v(),
+    destination: v(),
+    begin: v(),
+    stride: v(),
+    dirX: 0,
+    dirZ: -1,
+    turn: 0,
+    collapse: null,
+    landing: 0,
+    stepFoot: 1,
+    intensity: 0,
+    kind: '',
+    criticalAge: 0,
+  })
+  for (const p of a.parts) {
+    p.g.clear()
+    p.g.add(human ? p.uniform : p.dummy)
+    p.momentum = v()
+    p.spin = v()
+    p.prevRotation = null
+    p.prevAnchor = null
+  }
+}
+export function takeDamage(a, o, damage) {
+  const i = o.rigIndex
+  const scale = i === 0 ? 1.65 : i < 4 ? 1 : (i - 4) % 6 < 3 ? 0.8 : 0.65
+  a.hp = Math.max(0, a.hp - Math.max(1, Math.round(damage * scale)))
+}
+export function wound(a, o, hit, direction, damage, factor, load) {
+  const i = o.rigIndex,
+    limb = i >= 4,
+    leg = limb && (i - 4) % 6 < 3,
+    hand = limb && !leg
+  const offset = hit.point.clone().sub(a.parts[1].g.position).applyQuaternion(a.inv)
+  const r = direction.clone().applyQuaternion(a.inv)
+  a.contact.copy(hit.point).sub(o.g.position).applyQuaternion(o.g.quaternion.clone().invert())
+  const side = limb ? (i < 10 ? -1 : 1) : a.contact.x >= 0 ? 1 : -1
+  // Signed moment about the actor's up axis, also for rear and oblique hits.
+  a.turn = clamp((offset.z * r.x - offset.x * r.z) * 4.6, -1, 1)
+  takeDamage(a, o, damage)
+  // Keep the actor's current local rotations and support points. A second hit
+  // can then start mid-step without straightening the limbs in one frame.
+  for (const bone of a.parts) {
+    bone.prevRotation = bone.poseRotation?.clone()
+    bone.prevAnchor = bone.anchor?.clone()
+  }
+  if (a.patrol && !a.weapon.loose) {
+    a.weapon.previous = {
+      position: a.weapon.g.position.clone(),
+      rotation: a.weapon.g.quaternion.clone(),
+    }
+  }
+  // A pellet striking the shin in the same volley must not cancel the
+  // withdrawal already started at the ankle.
+  a.foot = i === 6 || i === 12 ? side : leg && a.since < 0.04 && a.foot === side ? side : 0
+  a.kind = leg ? 'leg' : hand ? 'arm' : ['head', 'chest', 'belly', 'hip'][i]
+  if (leg) {
+    a.leg = side
+    a.legLoad += load
+  }
+  if (hand) a.arm = side
+  a.lean = side
+  a.since = 0
+  a.intensity = clamp(0.46 * factor + damage / 64, 0.44, 1.46)
+  const falling = !a.hp || a.legLoad >= 1
+  const response = (a.reaction = balance(a, leg, leg ? side : a.leg || side, factor, falling))
+  a.stepFoot = leg ? side : Math.sign(response.side) || -a.stepFoot
+  a.dirX = r.x
+  a.dirZ = r.z
+  const radius = a.id === 0 ? 1.3 : 0.81
+  a.begin.copy(a.travel)
+  const stride = v(r.x + 0.16 * response.side * Math.abs(r.z), 0, r.z).clampLength(0, 1.15)
+  a.destination
+    .copy(a.begin)
+    .addScaledVector(stride, clamp(0.2 * a.intensity * response.step, 0.08, 0.36))
+    .clampLength(0, radius)
+  a.stride
+    .copy(stride)
+    .multiplyScalar(a.leg && a.hp > 29 && a.legLoad < 1 ? 0.54 * response.step : 0)
+    .add(a.destination)
+    .clampLength(0, radius)
+    .sub(a.destination)
+  if (falling) {
+    // Brief last attempt to steady the trunk. A damaged leg yields first.
+    const buckle = leg || (a.leg && i !== 0)
+    const duration = buckle
+      ? a.foot
+        ? 0.392 * response.delay
+        : 0.395 + 0.034 * (response.delay - 1)
+      : (i === 0 ? 0.117 : 0.198) * response.delay
+    a.collapse = { duration, knee: buckle ? a.leg : 0, side }
+  }
+}
+const reactions = {
+  head: 'Atordoado',
+  chest: 'Tórax ferido',
+  belly: 'Abdômen',
+  hip: 'Quadril',
+  arm: 'Braço ferido',
+  leg: 'Perna ferida',
+}
+export function actorState(a) {
+  if (a.hp === 0) return 'Sem vida'
+  if (a.fallen) return !a.ground && (a.collapse || a.parts[1].g.position.y > 0.6) ? 'Caindo' : 'No chão'
+  if (a.leg && ((a.since < 2.7 && a.kind === 'leg') || (a.patrol?.walk > 0.25 && !a.patrol.recovering)))
+    return 'Mancando'
+  if (a.patrol && !a.patrol.recovering && a.since > 1.2) {
+    if (a.weapon.loose && a.patrol.disarmedAt != null && a.time - a.patrol.disarmedAt < 1.15)
+      return 'Desarmado'
+    return a.patrol.state
+  }
+  if (a.hp <= 29) return 'Crítico'
+  return reactions[a.kind] || ''
+}
+// Targets are attached to moving body segments in actor space. The elbow
+// pole keeps the arm in front of the torso as the hand closes the gap.
+function protectiveReach(a, s, shoulder, elbow, pivot, palm, upper, lower, weight) {
+  const p = a.parts
+  const at = (i, x, y, z) => v(x, y, z).applyQuaternion(p[i].orientation).add(p[i].center)
+  let goal,
+    pole = v(s * 0.83, -0.85, 0.59)
+  const x = clamp(a.contact.x, -0.129, 0.129)
+  const y = clamp(a.contact.y, -0.085, 0.085)
+  const rear = a.contact.z < -0.055
+  switch (a.kind) {
+    case 'head':
+      goal = at(0, s * 0.118, clamp(y, -0.046, 0.025), rear ? -0.015 : 0.049)
+      pole.set(s * 0.37, -0.39, 1)
+      break
+    case 'chest':
+      goal = at(1, rear ? s * 0.195 : x, y, rear ? 0.012 : 0.175)
+      break
+    case 'belly':
+      goal = at(2, rear ? s * 0.19 : x, 0.58 * y, rear ? -0.021 : 0.162)
+      break
+    case 'hip':
+      goal = at(3, s * 0.156, 0.021, 0.111)
+      break
+    case 'arm':
+      goal = at(1, -s * 0.257, -0.163, 0.147)
+      pole.set(s * 0.23, -0.95, 0.92)
+      break
+    case 'leg':
+      goal = at(s < 0 ? 4 : 10, s * 0.049, 0.128, 0.107)
+      pole.set(s * 0.89, -0.47, -0.15)
+      break
+    default:
+      return
+  }
+  reachPoint(
+    shoulder,
+    elbow,
+    pivot,
+    palm,
+    upper,
+    lower,
+    weight,
+    goal,
+    pole.applyQuaternion(p[1].orientation),
+  )
+}
+function reachPoint(shoulder, elbow, pivot, palm, upper, lower, weight, goal, pole) {
+  const upperRest = elbow.clone().sub(pivot),
+    lowerRest = palm.clone().sub(elbow)
+  const u = upperRest.length(),
+    l = lowerRest.length()
+  const aim = goal.sub(shoulder)
+  const distance = clamp(aim.length(), 0.222, u + l - 0.003)
+  aim.normalize()
+  pole.addScaledVector(aim, -pole.dot(aim)).normalize()
+  const along = (u * u - l * l + distance * distance) / (2 * distance)
+  const bend = Math.sqrt(Math.max(0, u * u - along * along))
+  const arm = aim.clone().multiplyScalar(along).addScaledVector(pole, bend)
+  const forearm = aim.multiplyScalar(distance).sub(arm)
+  upper.slerp(new T.Quaternion().setFromUnitVectors(upperRest.normalize(), arm.normalize()), weight)
+  lower.slerp(new T.Quaternion().setFromUnitVectors(lowerRest.normalize(), forearm.normalize()), weight)
+}
+export function animateActor(a, dt) {
+  a.time += dt
+  a.since += dt
+  a.alert += dt
+  const p = a.parts,
+    age = a.since,
+    k = a.id
+  const fall = a.collapse
+  const patrol = a.patrol
+  if (patrol && !fall) patrolStep(a, dt)
+  const walk = patrol && !fall && !patrol.recovering
+  const duck = patrol?.duck || 0
+  const response = a.reaction
+  const lateral = response?.side || 0
+  const drive = response?.forward ?? 1
+  const kneeSide = fall?.knee || 0
+  const phase = fall ? clamp(age / fall.duration, 0, 1) : 0
+  const sink = kneeSide ? smooth((phase - 0.08) * 0.84) : 0
+  const release = fall ? smooth(phase) : 0
+  // Keep the recoil through handover. Recovering the torso too early
+  // would reverse its angular momentum just as the joints go dynamic.
+  const recoil = fall && !kneeSide
+  const hit = (recoil ? smooth(phase / 0.92) : pulse(age, 0.083, 0.32)) * a.intensity,
+    settle = smooth((age - 0.07) / 0.27)
+  const pain = pulse(age, 0.32, 0.95) * a.intensity * (recoil ? 0.22 : 1)
+  const alarm = pulse(a.alert - a.alertDelay, 0.19, 0.74 * a.startle) * a.startle
+  const shield = patrol && a.weapon.loose && patrol.danger ? 0.5 * patrol.walk + 0.24 * duck : 0
+  const cover = Math.max(shield, alarm * (patrol ? 0.58 : 1)) * (1 - 0.55 * Number(a.hp <= 29))
+  if (a.hp <= 29 && !fall) a.criticalAge += dt
+  const critical = smooth((a.criticalAge - 0.06) / 0.59) * (1 - duck)
+  const transition = 1 - smooth(age / (fall && !kneeSide ? 0.083 : 0.102))
+  function blend(i, q) {
+    if (transition && p[i].prevRotation) q.slerp(p[i].prevRotation, transition)
+    p[i].poseRotation = q
+    return q
+  }
+  function anchor(i, pos) {
+    if (transition && p[i].prevAnchor) pos.lerp(p[i].prevAnchor, transition)
+    p[i].anchor = pos
+    return pos
+  }
+  const sway = Math.sin(2.23 * a.time + a.phase)
+  const slip = smooth(age / ((kneeSide ? 0.49 : 0.62) * (response?.step || 1)))
+  const swayStep = pulse(age, 0.42, 1.3) * lateral * 0.038 * Math.abs(a.dirZ)
+  const stagger = a.stride.lengthSq() > 0.0001
+  // Two uneven strides, with a short weight-bearing phase on the
+  // injured side. Feet only move when lifted and stop at the travel limit.
+  const limp = 0.57 * smooth((age - 0.59) / 0.88) + 0.43 * smooth((age - 1.51) / 0.94)
+  const limpBend = stagger ? pulse(age - 0.59, 0.36, 0.49) + 0.84 * pulse(age - 1.53, 0.38, 0.56) : 0
+  a.travel.lerpVectors(a.begin, a.destination, slip).addScaledVector(a.stride, limp)
+  const withdrawal = a.foot ? pulse(age, 0.145, kneeSide ? 0.255 : 0.39) : 0
+  const injured = a.kind === 'leg' ? a.leg : 0
+  const brace = injured * pulse(age, 0.18, 0.49) * (1 - release)
+  const loss = 1 - a.hp / 100
+  const shift =
+    a.travel.x +
+    (patrol?.weaving || 0) -
+    a.leg * (0.058 + 0.052 * limpBend) * (1 - sink) -
+    0.074 * brace +
+    0.012 * sway +
+    hit * a.dirX * 0.072 +
+    swayStep +
+    lateral * (sink * 0.113 + (recoil ? release * 0.048 : 0))
+  const depth =
+    a.travel.z -
+    0.148 * duck -
+    0.041 * pain +
+    (a.foot ? 0.057 * withdrawal + 0.078 * sink : a.dirZ * hit * 0.045) +
+    sink * (0.065 * drive + 0.018)
+  const drop =
+    0.006 +
+    (patrol?.bob || 0) +
+    0.384 * duck +
+    (0.082 + 0.048 * a.legLoad) * limpBend +
+    0.03 * loss +
+    0.14 * Math.abs(brace) +
+    0.06 * pain +
+    (0.108 + 0.023 * k) * cover +
+    (recoil ? (0.035 + response.fold * 0.22) * release : 0) +
+    0.236 * critical +
+    0.004 * sway
+  // An actor hit in a crouch must not first stand up to buckle.
+  // With a boot below the hip, the knee stop needs 34 cm of reach
+  // in the sagittal plane. Blend out the extra walking bob in a squat
+  // before it can drive a planted sole through the floor.
+  const compression =
+    walk && drop > 0.338 ? 0.338 + 0.039 * Math.tanh((drop - 0.338) / 0.039) : Math.min(0.468, drop)
+  const pelvis = anchor(
+    3,
+    v(shift, 0.921 - compression - Math.max(0, 0.423 - compression) * sink, depth),
+  )
+  const head = a.kind === 'head'
+  const belly = a.kind === 'belly'
+  const tuck = !fall ? settle * (1 - 0.43 * cover) : 0
+  const bend =
+    (belly ? 0.245 : a.kind === 'leg' ? 0.13 : head ? 0.076 : 0) * tuck +
+    0.039 +
+    0.105 * limpBend +
+    0.015 * sway +
+    0.12 * loss +
+    0.24 * critical +
+    0.23 * pain +
+    0.195 * cover +
+    0.605 * duck * (1 - 0.62 * sink) +
+    (patrol?.walk || 0) * 0.09 +
+    (fall ? response.fold * (kneeSide ? sink : 0.6 * release) : 0) +
+    (a.foot ? 0.16 * withdrawal + 0.087 * sink : 0)
+  const twist =
+    hit * a.turn * 0.51 +
+    (response ? response.turn * (fall ? release : 0.52 * pulse(age, 0.39, 0.92)) : 0) +
+    pain * a.lean * 0.14 +
+    0.032 * sway +
+    (patrol ? -0.15 + patrol.weaving * 2.9 : 0) +
+    [0, -0.135, 0.11][k] +
+    cover * [0.27, -0.35, 0.33][k]
+  const flinch =
+    hit * (a.foot ? 0 : a.kind === 'chest' ? (recoil ? 0.56 : 0.39) : belly ? -0.21 : 0.14) * a.dirZ
+  const lean =
+    -0.16 * a.lean * pain +
+    (0.093 + 0.126 * limpBend) * a.leg -
+    0.24 * hit * a.dirX -
+    lateral * (sink * 0.26 + (recoil ? release * 0.17 : 0))
+  const waist = blend(2, quat(bend * 0.36 + flinch * 0.19, twist * 0.25, lean * 0.34))
+  const chest = blend(1, quat(bend + flinch, twist, lean))
+  const origin = a.origin,
+    home = a.home
+  function put(i, center, q) {
+    const m = p[i],
+      g = m.g,
+      prev = g.position.clone(),
+      inverse = g.quaternion.clone().invert()
+    m.center = center
+    m.orientation = q
+    g.position.copy(center).applyQuaternion(a.rot).add(origin)
+    g.quaternion.copy(a.rot).multiply(q).multiply(a.bindInv).multiply(m.restQuaternion)
+    m.body.position.copy(g.position)
+    m.body.quaternion.copy(g.quaternion)
+    m.body.aabbNeedsUpdate = true
+    if (dt) {
+      const delta = inverse.premultiply(g.quaternion)
+      const angle = 2 * Math.acos(clamp(Math.abs(delta.w), 0, 1))
+      m.spin
+        .set(delta.x, delta.y, delta.z)
+        .normalize()
+        .multiplyScalar(Math.sign(delta.w) * Math.min(6.4, angle / dt))
+      m.momentum
+        .copy(g.position)
+        .sub(prev)
+        .multiplyScalar(1 / dt)
+        .clampLength(0, 2.3)
+    }
+  }
+  function join(i, pivot, point, q) {
+    const center = home[i].clone().sub(pivot).applyQuaternion(q).add(point)
+    put(i, center, q)
+    return center
+  }
+  put(3, pelvis, quat())
+  const base = v(0, 0.993, 0)
+  const mid = join(2, base, pelvis.clone().add(v(0, 0.072, 0)), waist)
+  const spine = v(0, 1.16, 0)
+  const thorax = join(1, spine, spine.clone().sub(home[2]).applyQuaternion(waist).add(mid), chest)
+  const neck = v(0, 1.55, 0.013)
+  join(
+    0,
+    neck,
+    neck.clone().sub(home[1]).applyQuaternion(chest).add(thorax),
+    blend(
+      0,
+      quat(
+        bend +
+          0.09 * loss -
+          duck * 0.32 +
+          0.24 * cover +
+          flinch * 1.35 +
+          (head ? 0.43 * hit * a.dirZ + 0.151 * tuck : 0),
+        twist * 0.56 +
+          0.08 * Math.sin(a.time * 1.46 + k) +
+          (patrol?.glance || 0) +
+          (head ? a.lean * (0.34 * hit - 0.13 * tuck) : 0),
+        lean * 1.31 + (head ? -0.22 * hit * a.dirX - 0.17 * a.lean * tuck : 0),
+      ),
+    ),
+  )
+  // Both hand targets come from a single rigid prop in chest space.
+  // Keep a wounded character's free hand available to protect the wound.
+  const carrying = patrol && !a.weapon.loose
+  const freeHand = a.kind && a.kind !== 'arm' ? a.lean : 0
+  const oneHand = freeHand ? smooth((age - 0.1) / 0.27) : 0
+  const grip = v(-0.116, -0.132, 0.256)
+  const gunPose = new T.Quaternion()
+  if (carrying) {
+    const sweep = patrol.weaving * 2 + 0.045 * sway
+    const dip = 0.32 + (a.id === 1 ? 0.14 : 0) + cover * 0.18 + oneHand * 0.61 - patrol.peek * 0.19
+    gunPose
+      .copy(chest)
+      .multiply(
+        new T.Quaternion().setFromEuler(new T.Euler(-dip, -1.98 + sweep - duck * 0.19, -0.08, 'YXZ')),
+      )
+    grip.x += oneHand * (freeHand === -1 ? 0.36 : -0.114)
+    grip.y += 0.08 * duck - 0.107 * oneHand
+    grip.applyQuaternion(chest).add(thorax)
+  }
+  for (const s of [-1, 1]) {
+    const n = s < 0 ? 4 : 10,
+      footZ = s * 0.064 * (k === 2 ? -1 : 1)
+    const hip = v(s * 0.105, 0.86, 0),
+      knee = v(s * 0.17, 0.48, 0.066 + footZ * 0.54),
+      ankle = v(s * 0.217, 0.121, footZ)
+    const step = smooth((age - (s === a.stepFoot ? 0.025 : 0.26)) / 0.34)
+    const bad = s === a.leg
+    const firstStep = smooth((age - (bad ? 0.64 : 1.11)) / (bad ? 0.47 : 0.32))
+    const secondStep = smooth((age - (bad ? 1.55 : 2.07)) / (bad ? 0.52 : 0.34))
+    const follow = 0.57 * firstStep + 0.43 * secondStep
+    const lift =
+      Math.sin(PI * step) +
+      (stagger ? (Math.sin(PI * firstStep) + Math.sin(PI * secondStep)) * (bad ? 0.4 : 1) : 0)
+    const liftInjured = s === injured ? Math.abs(brace) : 0
+    const sock = ankle
+      .clone()
+      .add(v().lerpVectors(a.begin, a.destination, step))
+      .addScaledVector(a.stride, follow)
+      .add(
+        v(
+          0.018 * s * lift,
+          0.074 * lift + 0.065 * liftInjured,
+          -0.089 * liftInjured - 0.21 * critical * (s === (a.leg || a.lean) ? 1 : -0.35),
+        ),
+      )
+    // Leave the supporting foot forward, draw the other ankle back and
+    // roll over the toe as the pelvis descends. IK keeps limb lengths fixed.
+    const fold = kneeSide ? smooth((phase - 0.03) / 0.92) : 0
+    const planted = p[n + 2].prevAnchor
+    if (kneeSide && planted) {
+      const trailing = s === kneeSide
+      const stepPhase = trailing ? fold : smooth((phase - 0.29) / 0.66)
+      sock
+        .copy(planted)
+        .lerp(
+          v(
+            a.destination.x + s * (0.2 + response.step * 0.025) + lateral * 0.061,
+            trailing ? 0.213 : 0.121,
+            a.destination.z + (trailing ? -0.3 : 0.171 + 0.085 * drive),
+          ),
+          stepPhase,
+        )
+      sock.y += (trailing ? 0.07 : 0.037) * Math.sin(PI * stepPhase)
+    } else if (planted && step < 1) {
+      const liftHeight = sock.y
+      sock.lerp(planted, 1 - step)
+      sock.y = Math.max(sock.y, liftHeight)
+    }
+    // The ankle moves first. Blend back into the regular step (or the
+    // trailing leg in a fall) without moving the planted foot with it.
+    if (s === a.foot && planted && withdrawal) {
+      const amount = (0.115 + 0.071 * a.intensity) * response.step
+      sock.z -= withdrawal * amount * (kneeSide ? 0.62 : 1)
+      sock.y += withdrawal * (kneeSide ? 0.066 : 0.039)
+      sock.x += withdrawal * (0.038 * a.dirX + s * 0.017)
+    }
+    if (walk) {
+      sock.copy(gaitAnkle(a, s))
+      sock.z += duck * s * 0.111
+    }
+    anchor(n + 2, sock)
+    const start = hip.clone().sub(home[3]).add(pelvis)
+    const dir = sock.clone().sub(start),
+      A = knee.clone().sub(hip),
+      B = ankle.clone().sub(knee)
+    // Abduction and the sagittal plane triangle determine femur and tibia rotations.
+    const roll =
+      Math.atan2(dir.x, -dir.y) - Math.asin(clamp((A.x + B.x) / Math.hypot(dir.x, dir.y), -0.96, 0.96))
+    dir.applyAxisAngle(v(0, 0, 1), -roll)
+    const l1 = Math.hypot(A.y, A.z),
+      l2 = Math.hypot(B.y, B.z)
+    const span = clamp(Math.hypot(dir.y, dir.z), 0.34, l1 + l2 - 0.00006)
+    const cos = (l1 * l1 + l2 * l2 - span * span) / (2 * l1 * l2)
+    const flexion = PI - Math.acos(clamp(cos, -1, 1))
+    const phi =
+      Math.atan2(dir.z, -dir.y) +
+      Math.acos(clamp((span * span + l1 * l1 - l2 * l2) / (2 * l1 * span), -1, 1))
+    const tq = quat(Math.atan2(A.z, -A.y) - phi, 0, roll),
+      sq = quat(Math.atan2(B.z, -B.y) - phi + flexion, 0, roll)
+    join(n, hip, start, tq)
+    const joint = A.applyQuaternion(tq).add(start)
+    join(n + 1, knee, joint, sq)
+    join(
+      n + 2,
+      ankle,
+      B.applyQuaternion(sq).add(joint),
+      quat(0.16 * lift + (kneeSide === s ? 0.69 * fold : 0) + (a.foot === s ? 0.24 * withdrawal : 0)),
+    )
+    // Raise the free arm to attempt balance, then bring it to the injured area.
+    const pivot = v(s * 0.226, 1.436, 0),
+      elbow = v(s * 0.294, 1.14, 0.026),
+      wrist = v(s * 0.32, 0.89, 0.121)
+    const protecting = s === (a.kind === 'arm' ? -a.lean : a.lean)
+    const gesture = age / (response?.delay || 1)
+    const reachTime =
+      a.kind === 'leg'
+        ? smooth((gesture - 0.42) / 0.43)
+        : smooth((gesture - 0.078) / (head ? 0.27 : 0.35))
+    const guard = protecting && !fall ? reachTime * (1 - 0.7 * cover) : 0
+    const hurt = a.arm === s ? 1 : 0
+    // The arm farther from the impact follows a little later.
+    const reach = fall ? smooth((phase - (s === fall.side ? 0.12 : 0.27)) / 0.83) * response.reach : 0
+    const spread =
+      limpBend * 0.24 +
+      Math.abs(brace) * (s === injured ? 0.46 : 0.83) * (response?.reach ?? 1) +
+      cover * 0.24 +
+      reach * (s === (kneeSide || a.lean) ? (recoil ? 0.78 : 0.46) : 0.93) +
+      pulse(gesture - 0.071, 0.16, 0.41) * 0.23 * (response?.reach ?? 1)
+    const upper = chest
+      .clone()
+      .multiply(
+        quat(
+          0.08 +
+            0.059 * sway * s +
+            0.22 * hit -
+            0.93 * cover -
+            0.21 * hurt -
+            reach * (kneeSide === s ? 0.83 : recoil ? 0.89 : 0.46) +
+            2.3 * swayStep * s,
+          -s * 0.39 * cover,
+          s * (0.014 + 0.07 * loss + spread + 0.58 * hit * (a.kind === 'arm' && hurt ? 1.65 : 0.39)),
+        ),
+      )
+    const lower = upper
+      .clone()
+      .multiply(
+        quat(
+          -0.19 -
+            (k === 1 && s === 1 ? 0.49 : k === 2 && s === -1 ? 0.38 : 0) -
+            0.14 * loss -
+            0.33 * hurt -
+            0.47 * critical * (1 - release) -
+            (1.66 + (s === 1 ? 0.13 : 0)) * cover -
+            0.35 * hit,
+        ),
+      )
+    const shoulder = pivot.clone().sub(home[1]).applyQuaternion(chest).add(thorax)
+    if (carrying) {
+      const target = grip.clone()
+      if (s === 1)
+        target.add(
+          v(0, 0.048, -0.291)
+            .applyQuaternion(gunPose)
+            .multiplyScalar(1 - oneHand),
+        )
+      reachPoint(
+        shoulder,
+        elbow,
+        pivot,
+        home[n + 5],
+        upper,
+        lower,
+        s === freeHand ? 1 - oneHand : 1,
+        target,
+        v(s * 0.55, -1, -0.39).applyQuaternion(chest),
+      )
+    }
+    if (guard > 0) protectiveReach(a, s, shoulder, elbow, pivot, home[n + 5], upper, lower, guard)
+    blend(n + 3, upper)
+    blend(n + 4, lower)
+    join(n + 3, pivot, shoulder, upper)
+    const e = elbow.clone().sub(pivot).applyQuaternion(upper).add(shoulder)
+    join(n + 4, elbow, e, lower)
+    join(n + 5, wrist, wrist.clone().sub(elbow).applyQuaternion(lower).add(e), lower)
+  }
+  if (carrying) {
+    const prop = a.weapon
+    const support = freeHand === -1 ? oneHand : 0
+    const palm = p[9].g.position.clone().lerp(p[15].g.position, support)
+    prop.g.quaternion.copy(a.rot).multiply(gunPose)
+    prop.g.position.copy(prop.offset).applyQuaternion(prop.g.quaternion).add(palm)
+    if (transition && prop.previous) {
+      prop.g.position.lerp(prop.previous.position, transition)
+      prop.g.quaternion.slerp(prop.previous.rotation, transition)
+    }
+  }
+}

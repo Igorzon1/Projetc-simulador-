@@ -1,0 +1,23 @@
+{
+  "name": "impacto",
+  "version": "1.0.0",
+  "description": "Simulação interativa de impactos em terceira pessoa",
+  "scripts": {
+    "test": "npm run build && node tests/joints.cjs && node tests/reactions.cjs && node tests/play.cjs",
+    "build": "node build.mjs",
+    "start": "python3 -m http.server 3000 --bind 0.0.0.0 --directory dist"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "cannon-es": "^0.20.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.180.0"
+  },
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.57.0",
+    "prettier": "^3.6.2"
+  }
+}
