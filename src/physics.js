@@ -1,4 +1,4 @@
-import { startPatrol, incoming } from './patrol.js'
+import { startPatrol, incoming, watch } from './patrol.js'
 import { longGun } from './longGun.js'
 import { balance } from './balance.js'
 import { captureGround, moveGround } from './ground.js'
@@ -594,7 +594,8 @@ export function resetPhysics(human = false, armed = false) {
   updateActors(0)
   sim.broadphase.dirty = true
 }
-export function updateActors(dt) {
+export function updateActors(dt, viewer) {
+  if (viewer) watch(viewer)
   for (const a of targets) {
     if (!a.human) continue
     if (a.ground && a.hp > 0 && dt > 0) moveGround(a, dt)
@@ -924,38 +925,112 @@ function pushOutBox(pos, x, z, hx, hz, radius) {
     else pos.z = z + hz + radius
   }
 }
+// Loose props turn and tip over. An upright box keeps its own heading; one
+// lying on its side uses the bounds of its actual pose.
+function pushOutProp(pos, prop, radius) {
+  const { position: p, quaternion: q, aabb } = prop.body
+  const upright = 1 - 2 * (q.x * q.x + q.z * q.z) > 0.92
+  if (upright && prop.cylinder) return pushOutCircle(pos, p.x, p.z, prop.w * 0.5 + radius)
+  if (upright) {
+    const yaw = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y))
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw),
+      dx = pos.x - p.x,
+      dz = pos.z - p.z
+    const local = { x: dx * c - dz * s, z: dx * s + dz * c }
+    pushOutBox(local, 0, 0, prop.w * 0.5, prop.d * 0.5, radius)
+    pos.x = p.x + local.x * c + local.z * s
+    pos.z = p.z - local.x * s + local.z * c
+    return
+  }
+  if (prop.body.aabbNeedsUpdate) prop.body.updateAABB()
+  const { lowerBound: a, upperBound: b } = aabb
+  pushOutBox(pos, (a.x + b.x) / 2, (a.z + b.z) / 2, (b.x - a.x) / 2, (b.z - a.z) / 2, radius)
+}
+function pushOutCircle(pos, x, z, r) {
+  const dx = pos.x - x,
+    dz = pos.z - z
+  const d2 = dx * dx + dz * dz
+  if (d2 >= r * r) return
+  const d = Math.sqrt(d2)
+  pos.x = x + (d > 1e-5 ? dx / d : 1) * r
+  pos.z = z + (d > 1e-5 ? dz / d : 0) * r
+}
+const standing = v()
 export function resolvePlayerCollision(pos, radius = 0.35) {
-  pos.x = clamp(pos.x, PLAYER_BOUNDS.minX, PLAYER_BOUNDS.maxX)
-  pos.z = clamp(pos.z, PLAYER_BOUNDS.minZ, PLAYER_BOUNDS.maxZ)
-  for (let pass = 0; pass < 2; pass++) {
+  // Living bodies come first: the walls always have the last word.
+  for (const a of targets) {
+    if (a.fallen || a.collapse) continue
+    standing
+      .copy(a.travel || standing.set(0, 0, 0))
+      .applyQuaternion(a.rot)
+      .add(a.origin)
+    pushOutCircle(pos, standing.x, standing.z, radius + 0.2)
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    const { x, z } = pos
     for (const s of solids) {
       if (s.y - s.h * 0.5 > 1.7 || s.y + s.h * 0.5 < 0) continue
       pushOutBox(pos, s.x, s.z, s.w * 0.5, s.d * 0.5, radius)
     }
-    for (const wall of barricades) {
-      if (!wall.g.visible) continue
-      pushOutBox(pos, wall.x, wall.z, wall.w * 0.5, wall.d * 0.5, radius)
-    }
-    for (const prop of movables) {
-      if (!prop.body) continue
-      const p = prop.body.position
-      if (p.y > 1.6) continue
-      if (prop.cylinder) {
-        const r = prop.w * 0.5 + radius
-        const dx = pos.x - p.x
-        const dz = pos.z - p.z
-        const d2 = dx * dx + dz * dz
-        if (d2 < r * r) {
-          const d = Math.sqrt(d2) || 1
-          pos.x = p.x + (dx / d) * r
-          pos.z = p.z + (dz / d) * r
-        }
-      } else {
-        pushOutBox(pos, p.x, p.z, prop.w * 0.5, prop.d * 0.5, radius)
-      }
-    }
+    for (const wall of barricades)
+      if (wall.g.visible) pushOutBox(pos, wall.x, wall.z, wall.w * 0.5, wall.d * 0.5, radius)
+    for (const prop of movables)
+      if (prop.body && prop.body.position.y <= 1.6) pushOutProp(pos, prop, radius)
     pos.x = clamp(pos.x, PLAYER_BOUNDS.minX, PLAYER_BOUNDS.maxX)
     pos.z = clamp(pos.z, PLAYER_BOUNDS.minZ, PLAYER_BOUNDS.maxZ)
+    if (Math.abs(pos.x - x) + Math.abs(pos.z - z) < 1e-7) break
   }
   return pos
+}
+
+// Fraction of the segment that a small sphere can travel before it touches
+// the scenery. The camera uses it to stay out of walls, racks and crates.
+export const CAMERA_BOUNDS = { minX: -7.12, maxX: 7.12, minY: 0.24, maxY: 6.6, minZ: -8.95, maxZ: 9.35 }
+const axes = ['x', 'y', 'z']
+export function cameraReach(from, to, radius = 0.17) {
+  let reach = 1
+  function test(x, y, z, hx, hy, hz) {
+    const centre = [x, y, z],
+      half = [hx + radius, hy + radius, hz + radius]
+    let enter = -Infinity,
+      leave = Infinity
+    for (let i = 0; i < 3; i++) {
+      const o = from[axes[i]] - centre[i],
+        d = to[axes[i]] - from[axes[i]]
+      if (Math.abs(d) < 1e-9) {
+        if (Math.abs(o) >= half[i]) return
+        continue
+      }
+      const a = (-half[i] - o) / d,
+        b = (half[i] - o) / d
+      enter = Math.max(enter, Math.min(a, b))
+      leave = Math.min(leave, Math.max(a, b))
+    }
+    // A start inside the margin may always move away from the surface.
+    if (enter < leave && enter >= 0 && enter < reach) reach = enter
+  }
+  for (const s of solids) test(s.x, s.y, s.z, s.w / 2, s.h / 2, s.d / 2)
+  for (const wall of barricades)
+    if (wall.g.visible) test(wall.x, wall.h / 2, wall.z, wall.w / 2, wall.h / 2, wall.d / 2)
+  for (const { body } of movables) {
+    if (!body) continue
+    if (body.aabbNeedsUpdate) body.updateAABB()
+    const { lowerBound: a, upperBound: b } = body.aabb
+    test(
+      (a.x + b.x) / 2,
+      (a.y + b.y) / 2,
+      (a.z + b.z) / 2,
+      (b.x - a.x) / 2,
+      (b.y - a.y) / 2,
+      (b.z - a.z) / 2,
+    )
+  }
+  for (const k of axes) {
+    const d = to[k] - from[k],
+      K = k.toUpperCase()
+    const bound = d > 0 ? CAMERA_BOUNDS['max' + K] : CAMERA_BOUNDS['min' + K]
+    if (Math.abs(d) > 1e-9) reach = Math.min(reach, Math.max(0, (bound - from[k]) / d))
+  }
+  return Math.max(0, reach - 0.004)
 }
