@@ -25,6 +25,7 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 - **Manequins** libera as articulações no primeiro impacto. Esse modo permite isolar o movimento sem gestos de dor ou barra de vida.
 - **Armados** usa os mesmos ferimentos dos NPCs. Há duas carabinas, uma escopeta e três barreiras físicas. Um acerto isolado no objeto pode derrubá-lo sem descontar vida do personagem.
 - **N** alterna os modos. **T** reinicia a cena, preservando ajustes e o histórico de variações. **C** alterna a câmera. **Espaço** pausa. **.** avança um passo. **Q** troca a arma. **1**, **2** e **3** selecionam a velocidade.
+- No celular/toque, a mira fica fixa no centro da tela: arrastar na cena gira a câmera e o botão dedicado **ATIRAR** dispara (segurar com a carabina ativa rajada). A movimentação do jogador (`WASD` e joystick circular) cobre todo o Galpão 07 respeitando colisões com paredes externas, objetos estáticos, móveis e barreiras ativas (`resolvePlayerCollision` em `src/physics.js`).
 
 ## Onde investigar
 

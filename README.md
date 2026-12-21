@@ -60,7 +60,7 @@ O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada compor
 | Roda do mouse | Ajustar o zoom |
 | C | Alternar entre câmera no ombro e câmera livre |
 | Home | Recentrar a visão no ombro |
-| W, A, S, D | Andar na área de tiro ou deslocar a câmera livre |
+| W, A, S, D | Andar livremente pelo galpão (com colisão nas paredes e obstáculos) ou deslocar a câmera livre |
 | E, X | Subir e descer na câmera livre |
 | N | Alternar entre NPCs, Armados e Manequins, reiniciando o cenário |
 | Q ou clique no indicador da arma | Trocar de arma |
@@ -73,7 +73,7 @@ O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada compor
 | P ou H | Ajustar a física ou consultar a ajuda |
 | M ou F | Alternar som ou tela cheia, quando disponível |
 
-No celular, arraste na cena para girar a câmera. Toque para disparar e segure para usar a carabina em modo automático. Toque na arma para trocar. Use o controle circular para andar, o ícone de câmera para mudar de visão e os botões à direita para mirar e recarregar.
+No celular, arraste na cena para girar a câmera e a mira fixa no centro da tela. Toque no botão **ATIRAR** à direita para disparar (segure com a carabina para rajada automática). Toque na arma para trocar. Use o controle circular para andar livremente pelo galpão, o ícone de câmera para mudar de visão e os demais botões à direita para mirar e recarregar.
 
 ## Créditos
 

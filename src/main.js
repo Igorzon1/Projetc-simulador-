@@ -25,6 +25,7 @@ import {
   targets,
   alertActors,
   updateActors,
+  resolvePlayerCollision,
 } from './physics.js'
 import { pose, selectWeapon, createPlayer, barrelTip, shellOrigin } from './player.js'
 import {
@@ -87,6 +88,7 @@ let npc = true,
   armed = false,
   weapon = 0,
   held = false,
+  firePointer = null,
   pointer = null
 const magazines = weapons.map((g) => g.capacity)
 weapons[0].icon = document.querySelector('.pistol').innerHTML
@@ -278,6 +280,8 @@ function setPaused(p) {
   $('pause').title = (p ? 'Continuar' : 'Pausar') + ' (Espaço)'
   if (p) {
     held = false
+    firePointer = null
+    $('fireTouch').classList.remove('active')
     keys.clear()
     $('toast').style.display = 'none'
     toastEnd = 0
@@ -305,6 +309,8 @@ function setPhysics() {
 }
 function options(tab) {
   held = false
+  firePointer = null
+  $('fireTouch').classList.remove('active')
   pointer = null
   keys.clear()
   setZoom(0)
@@ -443,8 +449,13 @@ function tick(delta) {
   const n = Math.max(1, Math.hypot(forward, right)),
     dx = (delta * 2.7) / n
   if (!look.free) {
-    player.x = clamp(player.x + right * dx, -2.73, 2.73)
-    player.z = clamp(player.z - forward * dx, 2.61, 7.17)
+    const pan = Math.atan2(player.x, Math.max(2.9, player.z + 2.9)) * 0.88
+    const yaw = pan + look.yaw
+    const moveX = right * Math.cos(yaw) - forward * Math.sin(yaw)
+    const moveZ = -right * Math.sin(yaw) - forward * Math.cos(yaw)
+    player.x += moveX * dx
+    player.z += moveZ * dx
+    resolvePlayerCollision(player)
     walk = mix(walk, Math.min(1, Math.hypot(forward, right)), 1 - Math.exp(-delta * 14))
     step += walk * delta * 9
   } else walk = 0
@@ -481,6 +492,8 @@ function setCamera(free) {
   zoom = 0
   needPose = true
   held = false
+  firePointer = null
+  $('fireTouch').classList.remove('active')
   idleAim()
 }
 function toggleCamera() {
@@ -521,8 +534,8 @@ function updateView(delta) {
   camera.position.z += portrait * clamp(0.63 / aspect - 1, 0, 1.45) * 1.63
   camera.position.y += Math.sin(step * 2) * 0.018 * walk
   camera.position.x += Math.cos(step) * 0.025 * walk
-  const pan = Math.atan2(player.x, player.z + 2.9) * 0.88
-  const tilt = Math.atan2(1.343 - player.y, camera.position.z)
+  const pan = Math.atan2(player.x, Math.max(2.9, player.z + 2.9)) * 0.88
+  const tilt = Math.atan2(1.343 - player.y, Math.max(1.2, Math.hypot(player.x, camera.position.z)))
   if (look.free) camera.position.copy(eyes)
   camera.rotation.set(
     (look.free ? 0 : tilt) + look.pitch + 0.017 * kick + 0.003 * shake - zoom * mouse.y * 0.145,
@@ -545,19 +558,6 @@ function frame(now) {
   let delta = last > 0 ? clamp((now - last) / 1000, 0, 0.14) : 0
   last = now
   moveCamera(delta)
-  if (
-    pointer?.touch &&
-    !pointer.drag &&
-    !pointer.auto &&
-    weapon === 1 &&
-    !pausedGame() &&
-    now - pointer.when > 235
-  ) {
-    pointer.auto = true
-    held = true
-    moveAim({ clientX: pointer.x, clientY: pointer.y })
-    shoot()
-  }
   if (toastEnd > 0 && now >= toastEnd) {
     $('toast').style.display = 'none'
     toastEnd = 0
@@ -633,6 +633,32 @@ function controls() {
   on('screen', fullscreen)
   on('reloadTouch', reloadWeapon)
   on('zoomTouch', () => setZoom(1 - zoomGoal))
+  const fireBtn = $('fireTouch')
+  function stopFire() {
+    firePointer = null
+    held = false
+    fireBtn.classList.remove('active')
+  }
+  fireBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (modal.open || firePointer !== null) return
+    firePointer = e.pointerId
+    try {
+      fireBtn.setPointerCapture(e.pointerId)
+    } catch {}
+    fireBtn.classList.add('active')
+    idleAim()
+    held = !paused
+    shoot()
+  })
+  const endFire = (e) => {
+    if (firePointer === e.pointerId) stopFire()
+  }
+  window.addEventListener('pointerup', endFire)
+  window.addEventListener('pointercancel', endFire)
+  fireBtn.addEventListener('lostpointercapture', endFire)
+  fireBtn.addEventListener('contextmenu', (e) => e.preventDefault())
   if (!document.fullscreenEnabled) $('screen').hidden = true
   game.addEventListener('contextmenu', (e) => e.preventDefault())
   game.addEventListener(
@@ -657,14 +683,16 @@ function controls() {
   game.addEventListener('pointerdown', (e) => {
     if (modal.open) return
     if (e.pointerType !== 'touch' && e.button === 0) return
-    if (e.pointerType === 'touch') e.preventDefault()
+    if (e.pointerType === 'touch') {
+      e.preventDefault()
+      idleAim()
+    }
     if (pointer) return
     pointer = {
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
       touch: e.pointerType === 'touch',
-      when: performance.now(),
       drag: false,
     }
     game.setPointerCapture(e.pointerId)
@@ -678,7 +706,6 @@ function controls() {
       const dx = e.clientX - pointer.x,
         dy = e.clientY - pointer.y
       if (!pointer.drag && Math.hypot(dx, dy) < 6) return
-      if (pointer.auto) return
       pointer.drag = true
       pointer.x = e.clientX
       pointer.y = e.clientY
@@ -691,14 +718,12 @@ function controls() {
     if (e.pointerType === 'mouse' && !pausedGame() && !pointer) idleAim()
   })
   function release(e) {
-    held = false
     if (!pointer || pointer.id !== e.pointerId) return
-    if (pointer.touch && !pointer.drag && !pointer.auto && e.type === 'pointerup') {
-      moveAim(e)
-      shoot()
+    if (!pointer.touch) {
+      held = false
+      if (pointer.drag) moveAim(e)
+      setZoom(0)
     }
-    if (pointer.drag && !pointer.touch) moveAim(e)
-    if (!pointer.touch) setZoom(0)
     pointer = null
   }
   window.addEventListener('pointerup', release)
@@ -786,7 +811,7 @@ function controls() {
   })
   window.addEventListener('keyup', (e) => keys.delete(e.code))
   window.addEventListener('blur', () => {
-    held = false
+    stopFire()
     pointer = null
     setZoom(0)
     keys.clear()
