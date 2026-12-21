@@ -5,6 +5,7 @@
   "scripts": {
     "test": "npm run build && node tests/joints.cjs && node tests/reactions.cjs && node tests/play.cjs",
     "build": "node build.mjs",
+    "contexto": "node scripts/contexto.mjs",
     "start": "python3 -m http.server 3000 --bind 0.0.0.0 --directory dist"
   },
   "type": "commonjs",

@@ -1,0 +1,6 @@
+---
+description: Decisões do simulador IMPACTO e orientação de continuidade
+alwaysApply: true
+---
+
+Antes de editar, consulte @AGENTS.md, @docs/CONTEXTO.md e @CHANGELOG.md na raiz do projeto. Use as regras em AGENTS.md como referência comum. Responda em português do Brasil e confirme quais testes foram executados.
