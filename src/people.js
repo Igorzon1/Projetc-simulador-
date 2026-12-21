@@ -1,4 +1,4 @@
-import { patrolStep, gaitAnkle } from './patrol.js'
+import { patrolStep, gaitAnkle, gaitToe } from './patrol.js'
 import { balance, range } from './balance.js'
 import {
   T,
@@ -608,6 +608,11 @@ export function animateActor(a, dt) {
   if (patrol && !fall) patrolStep(a, dt)
   const walk = patrol && !fall && !patrol.recovering
   const duck = patrol?.duck || 0
+  // Gait terms stop with a wound; the pose blend below hides the change.
+  const striding = walk ? patrol.stride * patrol.walk : 0
+  const run = walk ? patrol.walk * patrol.run : 0
+  const tilt = walk ? patrol.tilt : 0
+  const bank = walk ? patrol.bank : 0
   const response = a.reaction
   const lateral = response?.side || 0
   const drive = response?.forward ?? 1
@@ -665,18 +670,20 @@ export function animateActor(a, dt) {
     0.041 * pain +
     (a.foot ? 0.057 * withdrawal + 0.078 * sink : a.dirZ * hit * 0.045) +
     sink * (0.065 * drive + 0.018)
-  const drop =
+  const drop = Math.max(
+    walk ? patrol.sag : 0,
     0.006 +
-    (patrol?.bob || 0) +
-    0.384 * duck +
-    (0.082 + 0.048 * a.legLoad) * limpBend +
-    0.03 * loss +
-    0.14 * Math.abs(brace) +
-    0.06 * pain +
-    (0.108 + 0.023 * k) * cover +
-    (recoil ? (0.035 + response.fold * 0.22) * release : 0) +
-    0.236 * critical +
-    0.004 * sway
+      (patrol?.bob || 0) +
+      0.384 * duck +
+      (0.082 + 0.048 * a.legLoad) * limpBend +
+      0.03 * loss +
+      0.14 * Math.abs(brace) +
+      0.06 * pain +
+      (0.108 + 0.023 * k) * cover +
+      (recoil ? (0.035 + response.fold * 0.22) * release : 0) +
+      0.236 * critical +
+      0.004 * sway,
+  )
   // An actor hit in a crouch must not first stand up to buckle.
   // With a boot below the hip, the knee stop needs 34 cm of reach
   // in the sagittal plane. Blend out the extra walking bob in a squat
@@ -700,7 +707,8 @@ export function animateActor(a, dt) {
     0.23 * pain +
     0.195 * cover +
     0.605 * duck * (1 - 0.62 * sink) +
-    (patrol?.walk || 0) * 0.09 +
+    (patrol?.walk || 0) * 0.02 +
+    tilt +
     (fall ? response.fold * (kneeSide ? sink : 0.6 * release) : 0) +
     (a.foot ? 0.16 * withdrawal + 0.087 * sink : 0)
   const twist =
@@ -708,7 +716,8 @@ export function animateActor(a, dt) {
     (response ? response.turn * (fall ? release : 0.52 * pulse(age, 0.39, 0.92)) : 0) +
     pain * a.lean * 0.14 +
     0.032 * sway +
-    (patrol ? -0.15 + patrol.weaving * 2.9 : 0) +
+    (patrol ? -0.15 * (1 - 0.6 * run) + 0.24 * patrol.glance : 0) +
+    0.17 * striding +
     [0, -0.135, 0.11][k] +
     cover * [0.27, -0.35, 0.33][k]
   const flinch =
@@ -716,7 +725,8 @@ export function animateActor(a, dt) {
   const lean =
     -0.16 * a.lean * pain +
     (0.093 + 0.126 * limpBend) * a.leg -
-    0.24 * hit * a.dirX -
+    0.24 * hit * a.dirX +
+    bank -
     lateral * (sink * 0.26 + (recoil ? release * 0.17 : 0))
   const waist = blend(2, quat(bend * 0.36 + flinch * 0.19, twist * 0.25, lean * 0.34))
   const chest = blend(1, quat(bend + flinch, twist, lean))
@@ -753,9 +763,21 @@ export function animateActor(a, dt) {
     put(i, center, q)
     return center
   }
-  put(3, pelvis, quat())
+  // The hips turn with the leading leg and dip on the side of the free one.
+  // The shoulders turn the other way.
+  const hips = blend(
+    3,
+    walk
+      ? quat(
+          0.25 * tilt + 0.12 * duck,
+          -0.15 * striding,
+          0.35 * bank - patrol.swing * patrol.lift * 0.055 * patrol.walk,
+        )
+      : quat(),
+  )
+  put(3, pelvis, hips)
   const base = v(0, 0.993, 0)
-  const mid = join(2, base, pelvis.clone().add(v(0, 0.072, 0)), waist)
+  const mid = join(2, base, v(0, 0.072, 0).applyQuaternion(hips).add(pelvis), waist)
   const spine = v(0, 1.16, 0)
   const thorax = join(1, spine, spine.clone().sub(home[2]).applyQuaternion(waist).add(mid), chest)
   const neck = v(0, 1.55, 0.013)
@@ -768,15 +790,18 @@ export function animateActor(a, dt) {
       quat(
         bend +
           0.09 * loss -
-          duck * 0.32 +
+          duck * 0.36 -
+          0.85 * tilt +
+          (patrol?.nod || 0) +
           0.24 * cover +
           flinch * 1.35 +
           (head ? 0.43 * hit * a.dirZ + 0.151 * tuck : 0),
         twist * 0.56 +
-          0.08 * Math.sin(a.time * 1.46 + k) +
+          (patrol ? 0.02 : 0.08) * Math.sin(a.time * 1.46 + k) -
+          0.17 * striding * 0.56 +
           (patrol?.glance || 0) +
           (head ? a.lean * (0.34 * hit - 0.13 * tuck) : 0),
-        lean * 1.31 + (head ? -0.22 * hit * a.dirX - 0.17 * a.lean * tuck : 0),
+        lean * 1.31 - bank * 0.9 + (head ? -0.22 * hit * a.dirX - 0.17 * a.lean * tuck : 0),
       ),
     ),
   )
@@ -788,15 +813,24 @@ export function animateActor(a, dt) {
   const grip = v(-0.116, -0.132, 0.256)
   const gunPose = new T.Quaternion()
   if (carrying) {
-    const sweep = patrol.weaving * 2 + 0.045 * sway
-    const dip = 0.32 + (a.id === 1 ? 0.14 : 0) + cover * 0.18 + oneHand * 0.61 - patrol.peek * 0.19
+    // The prop trails the shoulders a little and rides each footfall.
+    const ready = Math.max(patrol.peek, 0.35 * duck) * (1 - oneHand)
+    const sweep = 0.05 * striding + 0.045 * sway - 0.3 * ready
+    const dip =
+      0.32 +
+      (a.id === 1 ? 0.14 : 0) * (1 - ready) +
+      cover * 0.18 +
+      oneHand * 0.61 -
+      patrol.peek * 0.24 -
+      0.12 * run +
+      0.05 * patrol.lift * patrol.walk
     gunPose
       .copy(chest)
       .multiply(
         new T.Quaternion().setFromEuler(new T.Euler(-dip, -1.98 + sweep - duck * 0.19, -0.08, 'YXZ')),
       )
     grip.x += oneHand * (freeHand === -1 ? 0.36 : -0.114)
-    grip.y += 0.08 * duck - 0.107 * oneHand
+    grip.y += 0.08 * duck - 0.107 * oneHand + 0.03 * run + 0.012 * patrol.lift * patrol.walk
     grip.applyQuaternion(chest).add(thorax)
   }
   for (const s of [-1, 1]) {
@@ -858,10 +892,9 @@ export function animateActor(a, dt) {
     }
     if (walk) {
       sock.copy(gaitAnkle(a, s))
-      sock.z += duck * s * 0.111
     }
     anchor(n + 2, sock)
-    const start = hip.clone().sub(home[3]).add(pelvis)
+    const start = hip.clone().sub(home[3]).applyQuaternion(hips).add(pelvis)
     const dir = sock.clone().sub(start),
       A = knee.clone().sub(hip),
       B = ankle.clone().sub(knee)
@@ -886,7 +919,14 @@ export function animateActor(a, dt) {
       n + 2,
       ankle,
       B.applyQuaternion(sq).add(joint),
-      quat(0.16 * lift + (kneeSide === s ? 0.69 * fold : 0) + (a.foot === s ? 0.24 * withdrawal : 0)),
+      blend(
+        n + 2,
+        walk
+          ? new T.Quaternion().setFromEuler(new T.Euler(patrol.roll[s], gaitToe(a, s), 0, 'YXZ'))
+          : quat(
+              0.16 * lift + (kneeSide === s ? 0.69 * fold : 0) + (a.foot === s ? 0.24 * withdrawal : 0),
+            ),
+      ),
     )
     // Raise the free arm to attempt balance, then bring it to the injured area.
     const pivot = v(s * 0.226, 1.436, 0),
@@ -918,7 +958,8 @@ export function animateActor(a, dt) {
             0.93 * cover -
             0.21 * hurt -
             reach * (kneeSide === s ? 0.83 : recoil ? 0.89 : 0.46) +
-            2.3 * swayStep * s,
+            2.3 * swayStep * s +
+            s * striding * (0.5 + 0.35 * run),
           -s * 0.39 * cover,
           s * (0.014 + 0.07 * loss + spread + 0.58 * hit * (a.kind === 'arm' && hurt ? 1.65 : 0.39)),
         ),
@@ -933,7 +974,8 @@ export function animateActor(a, dt) {
             0.33 * hurt -
             0.47 * critical * (1 - release) -
             (1.66 + (s === 1 ? 0.13 : 0)) * cover -
-            0.35 * hit,
+            0.35 * hit -
+            (0.16 * (walk ? patrol.walk : 0) + 0.85 * run) * (1 - cover),
         ),
       )
     const shoulder = pivot.clone().sub(home[1]).applyQuaternion(chest).add(thorax)

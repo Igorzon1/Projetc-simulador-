@@ -182,8 +182,7 @@ function hat() {
     bevelSegments: 3,
   })
   let a = bill.attributes.position
-  for (let i = 0; i < a.count; i++)
-    a.setZ(i, a.getZ(i) + 2.6 * a.getX(i) ** 2 - 0.1 * a.getY(i) + 0.016)
+  for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) + 2.6 * a.getX(i) ** 2 - 0.1 * a.getY(i) + 0.016)
   bill.computeVertexNormals()
   mesh(h, bill, cap, 0, -0.004, 0).rotation.x = half
   // Ear defenders, yokes, coiled lead
@@ -294,8 +293,7 @@ function torso() {
   box(b, vest, 0, -0.496, 0.255, 0.329, 0.377, 0.047, 0.021)
   for (let i = 0; i < 6; i++) {
     box(b, web, 0, -0.403 - i * 0.046, 0.281, 0.303, 0.028, 0.007, 0.003)
-    for (let j = -3; j <= 3; j++)
-      box(b, vest, 0.041 * j, -0.403 - i * 0.046, 0.285, 0.005, 0.027, 0.003)
+    for (let j = -3; j <= 3; j++) box(b, vest, 0.041 * j, -0.403 - i * 0.046, 0.285, 0.005, 0.027, 0.003)
   }
   for (let s of [-1, 1]) {
     let loop = [
@@ -559,27 +557,54 @@ export function selectWeapon(id) {
   bang.position.copy(barrelTip.position)
   bang.position.z -= 0.046
 }
-export function pose(aspect, zoom, xaim, yaim, recoil, loading, walk, step, t, blast) {
+const still = { x: 0, z: 0 }
+// `lag` is how far the body runs ahead of the camera, in metres to its right
+// and towards the viewer. It gives starts, stops and turns some weight.
+export function pose(
+  aspect,
+  zoom,
+  xaim,
+  yaim,
+  recoil,
+  loading,
+  walk,
+  step,
+  t,
+  blast,
+  lag = still,
+  climb = 0,
+) {
   let side = Math.min(1, aspect / 1.51),
     portrait = clamp((1.2 - aspect) * 1.25, 0, 1)
+  const stride = walk * (1 - 0.62 * zoom)
   let shiftX =
     (-0.522 + 0.004 * Math.cos(t * 1.7) - 0.042 * zoom) * side -
     0.116 * portrait -
     0.085 * Math.max(-xaim, 0)
   body.position.set(
-    shiftX + Math.sin(step) * walk * 0.024,
-    -0.044 + Math.sin(t * 1.99) * 0.003 - walk * 0.017 * Math.abs(Math.cos(step)) - 0.204 * portrait,
-    -1.03 + zoom * 0.147 - portrait * 0.51,
+    shiftX + Math.sin(step) * stride * 0.02 + lag.x * 0.34,
+    -0.044 +
+      Math.sin(t * 1.99) * 0.003 -
+      stride * 0.02 * Math.abs(Math.cos(step)) -
+      0.204 * portrait -
+      Math.abs(lag.z) * 0.05,
+    -1.03 + zoom * 0.147 - portrait * 0.51 + lag.z * 0.45 + recoil * 0.018,
   )
   body.rotation.set(
-    -0.034 + recoil * 0.039 + loading * 0.09,
-    -0.252 * side - 0.075 * xaim - 0.12 * portrait,
-    0.031 + 0.021 * walk * Math.sin(step),
+    -0.034 + recoil * 0.039 + loading * 0.09 + lag.z * 0.5,
+    -0.252 * side - 0.075 * xaim - 0.12 * portrait + 0.03 * stride * Math.sin(step),
+    0.031 + 0.021 * stride * Math.sin(step) - lag.x * 0.42,
     'YXZ',
   )
   head.rotation.set(-0.08 + 0.17 * yaim + 0.13 * loading, -0.2 - 0.4 * xaim, 0.08, 'YXZ')
   armPivot.rotation.set(
-    0.056 + 0.61 * yaim + 0.121 * recoil + 0.108 * portrait - 0.63 * loading + 0.055 * zoom,
+    0.056 +
+      0.61 * yaim +
+      0.121 * recoil +
+      1.1 * climb +
+      0.108 * portrait -
+      0.63 * loading +
+      0.055 * zoom,
     -0.71 * xaim + 0.161 * (1 - side) - 0.103 * portrait + 0.15 * loading,
     -0.38 * loading,
     'YXZ',
@@ -587,7 +612,7 @@ export function pose(aspect, zoom, xaim, yaim, recoil, loading, walk, step, t, b
   gun.rotation.set(
     -0.04 + 0.198 * recoil + 0.5 * loading,
     (selected ? 0.044 : 0.059) * side - 0.07 * xaim,
-    0.04 - 0.33 * loading,
+    0.04 - 0.33 * loading + lag.x * 0.35,
     'YXZ',
   )
   slide.position.z = recoil * 0.038

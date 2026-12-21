@@ -14,7 +14,7 @@ Baixe [o HTML completo](https://raw.githubusercontent.com/Igorzon1/Projetc-simul
 | --- | --- |
 | **NPCs** | Repita um impacto no mesmo pé em 0,5×. Use **T** entre as tentativas e compare o apoio dos pés e o movimento dos braços. |
 | **Manequins** | Observe a resposta das articulações já no primeiro impacto. |
-| **Armados** | Dispare no piso. Os NPCs interrompem a patrulha, buscam abrigo e espiam por cima das barreiras. |
+| **Armados** | Dispare no piso. Os NPCs se assustam, correm para o lado protegido das barreiras e espiam por cima ou pela lateral. |
 
 ## Continuar com outra IA
 
@@ -46,7 +46,7 @@ npm run build
 npm start
 ```
 
-Abra http://localhost:3000. Para testar a física e a interface, execute `npm test`. A suíte usa o Chromium do sistema em `/usr/bin/chromium`, o executável indicado em `CHROMIUM` ou o do Playwright. Se necessário, instale o último com `npx playwright install chromium`.
+Abra http://localhost:3000. Para testar a física, o movimento, a câmera e a interface, execute `npm test`. A suíte usa o Chromium do sistema em `/usr/bin/chromium`, o executável indicado em `CHROMIUM` ou o do Playwright. Se necessário, instale o último com `npx playwright install chromium`.
 
 O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada comportamento. O jogo usa Three.js, cannon-es e esbuild. Edite os arquivos originais em `src/` e `assets/`. Gere e inclua `dist/index.html` nas atualizações do jogo. A publicação no Sites é independente do GitHub.
 
@@ -55,12 +55,12 @@ O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada compor
 | Comando | Resultado |
 | --- | --- |
 | Mouse e clique esquerdo | Apontar e disparar. Segure para uma rajada com a carabina. |
-| Botão direito parado | Aproximar a mira |
-| Arrastar com o botão direito ou usar as setas | Girar a câmera |
+| Segurar o botão direito | Aproximar a mira no ponto indicado. Mova o mouse para girar a visão e use o botão esquerdo para disparar no centro. |
+| Setas ou arrastar com o botão do meio | Girar a câmera sem aproximar |
 | Roda do mouse | Ajustar o zoom |
 | C | Alternar entre câmera no ombro e câmera livre |
-| Home | Recentrar a visão no ombro |
-| W, A, S, D | Andar livremente pelo galpão (com colisão nas paredes e obstáculos) ou deslocar a câmera livre |
+| Home | Olhar de novo para os alvos a partir de onde o jogador está |
+| W, A, S, D | Andar livremente pelo galpão ou deslocar a câmera livre. Andar para a frente é mais rápido que de lado, e de lado é mais rápido que para trás. |
 | E, X | Subir e descer na câmera livre |
 | N | Alternar entre NPCs, Armados e Manequins, reiniciando o cenário |
 | Q ou clique no indicador da arma | Trocar de arma |
@@ -73,7 +73,7 @@ O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada compor
 | P ou H | Ajustar a física ou consultar a ajuda |
 | M ou F | Alternar som ou tela cheia, quando disponível |
 
-No celular, arraste na cena para girar a câmera e a mira fixa no centro da tela. Toque no botão **ATIRAR** à direita para disparar (segure com a carabina para rajada automática). Toque na arma para trocar. Use o controle circular para andar livremente pelo galpão, o ícone de câmera para mudar de visão e os demais botões à direita para mirar e recarregar.
+No celular, arraste na cena para girar a câmera e a mira fixa no centro da tela. Toque no botão **ATIRAR** à direita para disparar (segure com a carabina para rajada automática). Arraste o dedo a partir do **ATIRAR** para corrigir a mira enquanto dispara. Toque na arma para trocar. Use o controle circular para andar livremente pelo galpão. Quanto mais longe do centro dele, mais rápido o passo. Use o ícone de câmera para mudar de visão e os demais botões à direita para mirar e recarregar.
 
 ## Créditos
 

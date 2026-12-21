@@ -2,13 +2,15 @@
 
 Simulador 3D em terceira pessoa para experimentar impactos, reações e quedas. Abra `dist/index.html` em um navegador atualizado com WebGL 2 e aceleração gráfica. O HTML inclui os modelos procedurais, os materiais, as fontes e o código. O som é sintetizado no navegador.
 
-## O que testar na versão 6
+## O que testar na versão 6.1
+
+**Câmera e movimento.** Ande de lado com **A** e **D** enquanto olha para um alvo. A visão deve continuar na mesma direção. Segure o botão direito sobre um alvo para aproximar a mira, mova o mouse para acompanhar o movimento e use o botão esquerdo para disparar. No celular, arraste o dedo a partir do **ATIRAR**. Encoste em uma caixa em diagonal e continue andando para ver o jogador contornar o canto. **Home** volta a olhar para os alvos.
 
 **Quedas diferentes.** Selecione NPCs, escopeta e 0,5×. Faça o mesmo disparo no pé em várias rodadas e use **T** entre elas. Observe qual pé está à frente, quando o joelho cede e como os braços se abrem. Tente também repetir o teste no modo Manequins.
 
 O simulador alterna quatro formas de perder o apoio. O corpo pode avançar sobre o pé de apoio, ceder para o lado ferido, compensar para o lado oposto ou girar sobre a base. Cada alvo mantém o histórico das escolhas ao reiniciar. A resposta também leva em conta a posição dos pés, a distribuição do peso, a velocidade anterior e o sentido do impacto. As articulações e as colisões determinam a posição final. Ainda podem ocorrer quedas parecidas. Os pontos de vida e o limite de dano por arma permanecem iguais.
 
-**Armados.** Selecione o terceiro botão no topo ou pressione **N** a partir do modo NPCs. Os três personagens carregam duas carabinas e uma escopeta ao todo. Andam por trechos do galpão, param para observar e não disparam. Para testar a reação do grupo, dispare no piso. Os NPCs se deslocam em ritmos diferentes, agacham atrás de barreiras numeradas, espiam e voltam a patrulhar quando a área fica em silêncio. Novos disparos prolongam o tempo de proteção. O botão de pausa e a câmera livre permitem examinar os movimentos de lado.
+**Armados.** Selecione o terceiro botão no topo ou pressione **N** a partir do modo NPCs. Os três personagens carregam duas carabinas e uma escopeta ao todo. Andam por trechos do galpão, param para observar e não disparam. Para testar a reação do grupo, dispare no piso. Os NPCs se deslocam em ritmos diferentes, agacham atrás de barreiras numeradas, espiam por cima ou pela lateral e voltam a patrulhar quando a área fica em silêncio. Dê a volta e dispare por trás das barreiras: eles trocam de lado. Novos disparos prolongam o tempo de proteção. O botão de pausa e a câmera livre permitem examinar os movimentos de lado.
 
 Os trajetos de patrulha e as barreiras são próprios deste cenário. Cada NPC tem uma área de proteção e ajusta a posição levando em conta a origem do disparo. As barreiras têm colisão e bloqueiam os projéteis que as atingem. Um NPC ferido na perna passa a andar mais devagar. Ao cair ou quando o braço é atingido, o personagem solta a arma. Um acerto direto apenas no objeto também pode desarmá-lo sem causar dano ao personagem. A arma solta tem física própria e volta à mão ao reiniciar.
 
@@ -16,7 +18,7 @@ Os trajetos de patrulha e as barreiras são próprios deste cenário. Cada NPC t
 
 1. Comece em **NPCs**. Selecione **0,5×**. Observe como o personagem apoia o outro pé e levanta os braços quando perde o equilíbrio. Cada personagem tem 100 pontos de vida e pode continuar de pé mesmo depois de atingido.
 2. Mude para **Manequins** no topo da tela e repita o disparo no mesmo ponto. Nesse modo o primeiro impacto libera as articulações.
-3. Pause com **Espaço** e pressione **C**. A câmera livre permite andar ao redor dos personagens enquanto a simulação está parada. Arraste com o botão direito para girar. Pressione **C** de novo para voltar ao ombro.
+3. Pause com **Espaço** e pressione **C**. A câmera livre permite andar ao redor dos personagens enquanto a simulação está parada. Arraste com o botão direito ou use as setas para girar. Pressione **C** de novo para voltar ao ombro.
 4. Para acompanhar o projétil, pause antes de atirar. O disparo avança o primeiro passo. Use **1 passo** ou **.** para avançar mais 1/120 de segundo por vez.
 5. Compare a pistola, a carabina automática e a escopeta. Em **Física**, altere o impulso ou a gravidade e reinicie com **T**. O cenário volta ao ponto de partida e os ajustes são preservados.
 
