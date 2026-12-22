@@ -4,6 +4,15 @@ O código importado para este repositório começa na versão 6. As entradas ant
 
 ## v7 (em desenvolvimento) · Câmera livre e quedas pelo ponto do tiro
 
+### Soldados no Ataque
+
+- Os inimigos do Pátio de cargas agora são soldados de capacete, colete e joelheiras, feitos a partir de um modelo 3D gerado por IA. São seis fardas de tons diferentes e três rostos. O Treino e o personagem do jogador continuam como estavam.
+- O modelo original tinha os olhos pintados na aba do capacete e manchas claras nas mangas, nas luvas e nas pernas. A textura foi refeita: o rosto ficou no lugar e as manchas saíram.
+- O corpo do soldado é uma peça só, que dobra nas juntas sem abrir frestas. O modelo passou de 213 mil para 12 mil triângulos e de 10,5 MB para 360 KB. O HTML offline foi de 2,65 para 3,13 MB.
+- Cada tiro continua acertando a parte do corpo que se vê. Um tiro no meio da cabeça derruba mesmo com capacete, e um raspão na borda dele não. O capacete não cai, porque faz parte da cabeça.
+- A luta ficou mais leve: em um notebook com Intel Iris Xe, a 1.600 × 900, o tempo de cada quadro caiu de cerca de 19,7 para 14,2 ms.
+- Novo teste `tests/soldier.cjs`.
+
 ### Acertos de perfil
 
 - O jogo mede o trecho da trajetória dentro do contorno 3D da cabeça do NPC. Acertos largos de perfil passam a esgotar a vida mesmo perto da mandíbula. Um raspão com a pistola ainda pode deixar o personagem em pé.

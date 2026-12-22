@@ -4,7 +4,7 @@
 
 A versão jogável é a **v6**. A **v7** está em desenvolvimento e já tem a câmera livre em terceira pessoa e as quedas pelo ponto do tiro. O projeto é um simulador 3D de impactos em terceira pessoa, para navegador e celular. O objetivo é dar ao jogador meios de observar a relação entre impacto, perda de equilíbrio, reação e queda. O personagem pode estar parado, andando, agachado ou já ferido quando é atingido. A cena precisa continuar a partir desse estado.
 
-O projeto começou com referências de movimento de GTA e Red Dead Redemption 2. A implementação usa uma cena própria, três personagens procedurais e parâmetros de jogo. Os vídeos de terceiros ficam fora do repositório. A simulação não permite prever a reação de uma pessoa real.
+O projeto começou com referências de movimento de GTA e Red Dead Redemption 2. A implementação usa uma cena própria, três personagens procedurais no Treino, um soldado gerado por IA e refeito para o Ataque e parâmetros de jogo. Os vídeos de terceiros ficam fora do repositório. A simulação não permite prever a reação de uma pessoa real.
 
 O número de versão do jogo é o registrado no histórico de versões. O campo `version` de `package.json` identifica o pacote npm privado e tem numeração independente.
 
@@ -48,6 +48,7 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 | `src/solver.js` | Cálculo das juntas e dos contatos. Mesmo resultado do cannon-es, número a número, com menos trabalho repetido |
 | `src/people.js`, `src/balance.js` | Corpo com 16 segmentos, gestos, apoio dos pés e escolha da resposta |
 | `src/portrait.js`, `assets/faces.jpg` | Perfis de cabeça, cabelo, orelhas e mapeamento dos quatro rostos. A malha é montada durante o carregamento. |
+| `src/soldier.js`, `assets/soldier.*` | Soldado do Ataque: leitura do modelo, pele única sobre os 16 segmentos, rostos, tons de farda e peças que recebem os tiros |
 | `src/headVolume.js` | Medição do trecho dentro da malha do rosto. Reutiliza um índice espacial por perfil de NPC. |
 | `src/stagger.js` | Leitura do ponto do tiro, efeito de cada ponto e equilíbrio com passos enquanto o NPC está em pé |
 | `src/muscle.js` | Força muscular das juntas durante a queda e repouso do corpo sem vida |
@@ -77,6 +78,16 @@ A câmera orbita um ponto acima do ombro direito (`orbit`). Quando há um obstá
 `assets/faces.jpg` é uma textura original gerada por IA para o projeto. Reúne os três NPCs e o jogador em quatro quadrantes de uma imagem de 768 × 768. Os valores de `profile` e `panel` em `src/portrait.js` usam as coordenadas da arte original de 1.254 × 1.254. A conversão para UV preserva essas proporções ao reduzir a imagem. A expressão é fixa. A textura de sarja `assets/serge.jpg` foi gerada por procedimento, com dobras e costuras em tons de cinza, para reutilização nas roupas de cores diferentes. Os vídeos de referência não fornecem imagens ao jogo.
 
 Preserve os encaixes dos 16 segmentos ao ajustar roupas e proporções. O jogador reutiliza a mão relaxada e as pernas de `src/people.js`. O teste `wardrobe.cjs` soma as malhas da camada principal com chapéus nos NPCs e todo o equipamento do jogador, incluindo armas inativas. Exclui as cópias de sombra. A medição serve para comparar modelos e não estima quadros por segundo.
+
+### Soldado do Ataque
+
+`squadOf` em `src/physics.js` cria seis soldados só do pátio (`{ soldier: true }`). Eles usam a mesma física, os mesmos ferimentos e as mesmas quedas, mas nunca entram no Treino, que mantém os três personagens de `src/people.js`.
+
+O que se vê é `a.skin`, um `SkinnedMesh` cujos ossos são os grupos dos 16 segmentos. O que o tiro encontra são cópias invisíveis da pele, uma por segmento, em `o.uniform`. Elas se sobrepõem nas juntas: com menos sobreposição, cerca de 1% dos tiros passava pela fresta de um joelho ou quadril dobrado. A cabeça reutiliza a medida de `src/headVolume.js`, então o capacete não muda a regra do tiro direto. O número do personagem decide arma, postura e rosto. O número 2 pisa com o outro pé à frente e usa a malha espelhada.
+
+`assets/soldier.bin` guarda cabeçalho (vértices, índices e caixa), posições e UVs em 16 bits, normais, ossos e pesos em 8 bits e triângulos. A leitura está em `open`. Em `assets/soldier.jpg`, a faixa de baixo tem os três rostos lado a lado, tirados de `assets/faces.jpg`. O tom da farda (`DYES`) só tinge o tecido, por meio de `DYED` em `src/engine.js`. Os dois arquivos foram feitos no Blender a partir de um modelo do Tripo: redução da malha, textura refeita por posição e passagem da pose em T para a pose de repouso do jogo. O modelo original, de 10,5 MB, não está no repositório.
+
+`warm` também desenha a sombra no mapa de sombras, porque a pele usa ali um programa próprio.
 
 ### Desempenho durante a luta
 
@@ -116,6 +127,7 @@ Use Node.js 20 ou superior e npm. O servidor de desenvolvimento usa Python 3. Na
 | `node tests/camera.cjs` | Câmera fora de paredes e obstáculos, mira estável ao aproximar, botas sem deslizar e desvio dos personagens |
 | `node tests/yard.cjs` | Pátio: caminhos até as entradas, câmera, barreiras, altura agachado, botas ao correr e volta ao galpão sem sobras |
 | `node tests/attack.cjs` | Ataque: entradas, abrigos, tiros, limite de quatro, desarme e pistola, equilíbrio encostado em caixas, vida, queda do jogador, Treino sem tiros e volta ao galpão sem sobras |
+| `node tests/soldier.cjs` | Soldados: malha e pesos válidos, Treino sem mudanças, pele sem rasgos, tiro na parte que se vê e capacete |
 | `node tests/speed.cjs` | Quedas idênticas às do cálculo original e balas que acham o mesmo que a busca completa |
 | `node tests/quality.cjs` | Resolução automática em computadores simulados: rápido, lento, limitado pelo processador e com tela de 30 a 144 Hz |
 | `node tests/play.cjs` | HTML já gerado no Chromium, imagem WebGL, menu, controles, câmera, troca de modos e toque em tela simulada |
@@ -126,6 +138,6 @@ Para comparar quedas, repita o mesmo acerto quatro vezes com **T** entre elas, o
 
 ## Limites e continuidade
 
-Em cantos apertados, o personagem do jogador fica oculto quando a câmera encosta na cabeça dele. Os percursos e abrigos são específicos do galpão. Os NPCs caídos ainda não se levantam automaticamente. As quedas podem se parecer quando o espaço ou as colisões limitam o movimento. No Ataque, os inimigos não pulam obstáculos nem lançam objetos, e o equilíbrio foi medido com jogadores simulados. O plano aprovado pelo responsável avança uma etapa por vez, com teste dele entre elas. A próxima traz ondas, três dificuldades, barra de câmera lenta e recorde. Depois, o NPC ferido poderá se apoiar nas caixas e barreiras.
+Em cantos apertados, o personagem do jogador fica oculto quando a câmera encosta na cabeça dele. Os percursos e abrigos são específicos do galpão. Os NPCs caídos ainda não se levantam automaticamente. As quedas podem se parecer quando o espaço ou as colisões limitam o movimento. No Ataque, os inimigos não pulam obstáculos nem lançam objetos, e o equilíbrio foi medido com jogadores simulados. O capacete dos soldados não se solta. O plano aprovado pelo responsável avança uma etapa por vez, com teste dele entre elas. A próxima traz ondas, três dificuldades, barra de câmera lenta e recorde. Depois, o NPC ferido poderá se apoiar nas caixas e barreiras.
 
 Ao mudar o projeto, registre aqui o comportamento atual e as limitações que ainda existem. Registre a evolução em `CHANGELOG.md`. Não inclua dados pessoais nem transcrições de conversas. O envio ao GitHub não atualiza automaticamente a versão publicada no Sites.

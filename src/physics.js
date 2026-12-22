@@ -38,6 +38,7 @@ import {
 } from './engine.js'
 import { here, enter } from './place.js'
 import { Solver, idle } from './solver.js'
+import { enrol } from './soldier.js'
 export const sim = new C.World({ gravity: new C.Vec3(0, -9.81, 0), allowSleep: true })
 sim.solver = new Solver()
 sim.solver.iterations = 25
@@ -174,9 +175,10 @@ function register(o) {
   body.sleep()
   return o
 }
-// `bare` leaves out everything that is drawn.
-function dummy(x, z, turn, id, { colors, bare } = {}) {
-  let target = { id, colors, bare, fallen: false, parts: [] }
+// `bare` leaves out everything that is drawn. A `soldier` has a skin instead
+// of clothes, and no hat: the helmet is part of the head.
+function dummy(x, z, turn, id, { bare, soldier } = {}) {
+  let target = { id, bare, fallen: false, parts: [] }
   everyone.push(target)
   const rot = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), turn)
   target.rot = rot
@@ -189,7 +191,7 @@ function dummy(x, z, turn, id, { colors, bare } = {}) {
     const g = group(world)
     g.position.copy(pos(X, Y, Z))
     g.quaternion.copy(rot).multiply(new T.Quaternion().setFromEuler(new T.Euler(pitch, 0, tilt)))
-    if (!bare) sculpt(g)
+    if (!bare && !soldier) sculpt(g)
     return register({ name, g: cast(batch(g)), w, h, d, mass, target })
   }
   const head = segment('Cabeça', 0, 1.684, 0.028, 0.202, 0.255, 0.218, 4.7, (g) => {
@@ -425,7 +427,7 @@ function dummy(x, z, turn, id, { colors, bare } = {}) {
   target.home = target.parts.map((o) =>
     o.g.position.clone().sub(target.origin).applyQuaternion(target.inv),
   )
-  const hat = !bare && headwear(id, colors)
+  const hat = !bare && !soldier && headwear(id)
   if (hat) {
     target.hat = hat
     hat.owner = target
@@ -442,6 +444,7 @@ function dummy(x, z, turn, id, { colors, bare } = {}) {
     })
     lookup.set(hat.g, hat)
   }
+  if (soldier) enrol(target)
   prepareWardrobe(target)
   for (const o of target.parts)
     o.uniform.traverse((m) => {
@@ -591,6 +594,7 @@ function present(a, here) {
     }
     o.sh.visible = here
   }
+  if (a.skin) here ? world.add(a.skin) : a.skin.removeFromParent()
   if (here) a.links.forEach((c) => sim.addConstraint(c))
   else a.links.forEach((c) => sim.removeConstraint(c))
 }
@@ -737,19 +741,17 @@ export function dismiss(a) {
   targets.splice(i, 1)
   bodies = bodies.filter((o) => o.target !== a)
 }
-// Those who only come to the yard: the first three also stand in the
-// warehouse, the others are made the first time they are needed.
-const OUTFITS = [
-  { id: 0, colors: { top: 0x5a6b46, trim: 0x39452c, pants: 0x4a4238, skin: 0x8d5a3b, hair: 0x1d1613 } },
-  { id: 2, colors: { top: 0x8c3b34, trim: 0x2f3d4d, pants: 0x3b3a36, skin: 0xd09a72, hair: 0x6b4a2c } },
-  { id: 1, colors: { top: 0x54607a, trim: 0x2b3242, pants: 0x2f3236, skin: 0xc08a63, hair: 0x2a1f1a } },
-]
+// Those who only come to the yard, made the first time someone goes there.
+// The number decides the weapon, the stance and the face.
+const RANKS = [0, 1, 2, 0, 2, 1]
+const soldiers = []
 export function squadOf(n) {
-  while (everyone.length < n) {
-    const { id, colors } = OUTFITS[(everyone.length - CAST) % OUTFITS.length]
-    offstage(sideline(dummy(0, 0, 0, id, { colors })))
+  while (soldiers.length < n) {
+    const a = dummy(0, 0, 0, RANKS[soldiers.length % RANKS.length], { soldier: true })
+    everyone.pop()
+    soldiers.push(offstage(sideline(a)))
   }
-  return everyone.slice(0, n)
+  return soldiers.slice(0, n)
 }
 function offstage(a) {
   for (const o of a.parts) {
@@ -797,7 +799,8 @@ function standIn() {
 export function belongings(a) {
   a.sidearm ??= weaponProp(a, true)
   a.sidearm.sh.visible = false
-  return [...a.parts, a.weapon, a.sidearm, a.hat].filter(Boolean).map((o) => o.g)
+  const things = [...a.parts, a.weapon, a.sidearm, a.hat].filter(Boolean).map((o) => o.g)
+  return a.skin ? [...things, a.skin] : things
 }
 export function spareKit() {
   double ??= standIn()

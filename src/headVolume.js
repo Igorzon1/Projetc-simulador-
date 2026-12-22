@@ -41,6 +41,9 @@ export function headVolume(id, geometry, sides) {
   return heads[id]
 }
 
+// For those who hide the same head under a helmet.
+export const headOf = (id) => heads[id]
+
 // Measure both crossings on the same line, even when the first visible
 // contact is an ear. No extra scene raycast or projectile penetration.
 export function headSpan({ positions, indices, boxes }, at, way) {

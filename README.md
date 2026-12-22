@@ -10,7 +10,7 @@ Simulador 3D em terceira pessoa para observar como a direção do impacto, a pos
 
 Baixe [o HTML completo](https://raw.githubusercontent.com/Igorzon1/Projetc-simulador-/main/dist/index.html), salve como `index.html` e abra o arquivo em um navegador com WebGL 2 e aceleração gráfica. Se o navegador mostrar o código, use **Salvar como**. Também é possível baixar o ZIP do repositório, extraí-lo e abrir [dist/index.html](dist/index.html). O jogo funciona offline.
 
-O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. No **Ataque**, inimigos armados entram no **Pátio de cargas** pelo portão e pelas laterais e atiram em você. Agache atrás das proteções: a vida volta aos poucos depois de alguns segundos sem levar tiro. As ondas e as três dificuldades ainda não existem.
+O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. No **Ataque**, soldados armados entram no **Pátio de cargas** pelo portão e pelas laterais e atiram em você. Agache atrás das proteções: a vida volta aos poucos depois de alguns segundos sem levar tiro. As ondas e as três dificuldades ainda não existem.
 
 | Modo do Treino | Experimente |
 | --- | --- |
@@ -86,7 +86,7 @@ No celular, o botão de menu fica no canto de cima. Arraste na cena para girar a
 
 ## Créditos
 
-A cena e os personagens foram modelados em código para esta simulação, com os vídeos fornecidos como referências de enquadramento e movimento. O projeto usa Three.js, cannon-es e as fontes Barlow e Barlow Condensed. As licenças acompanham o HTML.
+A cena, o jogador e os personagens do Treino foram modelados em código para esta simulação, com os vídeos fornecidos como referências de enquadramento e movimento. O soldado do Ataque partiu de um modelo gerado com o [Tripo](https://www.tripo3d.ai/), com malha, textura e rostos refeitos para o jogo. O projeto usa Three.js, cannon-es e as fontes Barlow e Barlow Condensed. As licenças acompanham o HTML.
 
 Texturas CC0 da [Poly Haven](https://polyhaven.com/license), redimensionadas e comprimidas para uso offline.
 

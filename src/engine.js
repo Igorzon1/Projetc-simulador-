@@ -111,10 +111,18 @@ const vertexShader = `
 varying vec3 P,N;
 varying vec2 U;
 uniform vec2 reps;
+#include <skinning_pars_vertex>
 void main(){
- vec4 p=modelMatrix*vec4(position,1.);
+ vec3 at=position,up=normal;
+#ifdef USE_SKINNING
+ mat4 bones=skinWeight.x*getBoneMatrix(skinIndex.x)+skinWeight.y*getBoneMatrix(skinIndex.y)
+  +skinWeight.z*getBoneMatrix(skinIndex.z)+skinWeight.w*getBoneMatrix(skinIndex.w);
+ at=(bones*vec4(at,1.)).xyz;
+ up=mat3(bones)*up;
+#endif
+ vec4 p=modelMatrix*vec4(at,1.);
  P=p.xyz;
- N=normalize((vec4(normalMatrix*normal,0.)*viewMatrix).xyz);
+ N=normalize((vec4(normalMatrix*up,0.)*viewMatrix).xyz);
  U=uv*reps;
  gl_Position=projectionMatrix*viewMatrix*p;
 }
@@ -194,7 +202,13 @@ void main(){
  vec3 eye=normalize(cameraPosition-P);
  float dist=distance(cameraPosition,P);
  vec3 n=normalize(N);
+#ifdef DYED
+ // Only the cloth takes the dye: skin is redder, gloves and boots are darker.
+ float cloth=smoothstep(.19,.27,al.g)*smoothstep(1.3,1.16,al.r/max(al.g,.01));
+ vec3 color=al.rgb*mix(vec3(1.),tint,cloth)*strength;
+#else
  vec3 color=al.rgb*tint*strength;
+#endif
  float spec=polish;
  vec3 ice=vec3(.70,.90,1.);
  vec3 amber=vec3(1.,.53,.23);
@@ -389,7 +403,7 @@ export function loft(g, m, rings, n = 32, power = 1, wave = null) {
 // A shot only looks at the pieces of a large mesh that lie on its way. The
 // parts were merged in order, so neighbouring triangles are close together.
 const PIECE = 64 * 3
-function sliced(o) {
+export function sliced(o) {
   const geo = o.geometry,
     at = geo.attributes.position
   if (at.count < PIECE * 3) return
@@ -574,6 +588,12 @@ export function warm(objects) {
   renderer.setViewport(0, 0, 2, 2)
   renderer.render(scene, eye)
   renderer.setViewport(area)
+  // The shadow of what bends has a program of its own, made for this target.
+  // The next picture draws over it.
+  scene.overrideMaterial = depth
+  renderer.setRenderTarget(shadowMap)
+  renderer.render(scene, eye)
+  renderer.setRenderTarget(null)
   for (const [o, visible, culled] of seen) {
     o.visible = visible
     o.frustumCulled = culled
