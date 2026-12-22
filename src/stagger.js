@@ -5,7 +5,7 @@
 // feet, so some characters take none and others fail to catch themselves.
 import { v, clamp, mix } from './engine.js'
 import { range } from './balance.js'
-import { solids, movables, barricades } from './hangar.js'
+import { here } from './place.js'
 
 // Height of the hips. With gravity it sets how fast a body tips over.
 const HIPS = 0.92
@@ -341,6 +341,7 @@ function landing(s, side, cop, heading, time) {
   return { goal, short: Math.hypot(x - goal.x, z - goal.z), far: Math.hypot(dx, dz) }
 }
 function blocked(a, at) {
+  const { solids, movables, barricades } = here
   const p = v(at.x, 0, at.z).applyQuaternion(a.rot).add(a.origin)
   const inside = (x, z, w, d) =>
     Math.abs(p.x - x) < w * 0.5 + 0.19 && Math.abs(p.z - z) < d * 0.5 + 0.19

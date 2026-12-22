@@ -4,7 +4,7 @@ Simulador 3D em terceira pessoa para experimentar impactos, reações e quedas. 
 
 ## O que testar na versão 7
 
-**Menu.** O jogo abre em uma tela inicial com o Galpão 07 ao fundo. **Treino** mostra os três modos e o botão **Jogar**. **Ataque** aparece como "Em breve" e ainda não abre. Durante o jogo, **Esc** ou o botão **Menu** param a cena e abrem as opções Continuar, Reiniciar, Ajustes, Como jogar e Menu inicial. O modo do Treino também pode ser trocado ali. As setas e **Enter** funcionam no menu. Para observar a cena parada sem o menu, continue usando **Espaço**.
+**Menu.** O jogo abre em uma tela inicial com o cenário escolhido ao fundo. **Treino** mostra os três modos e o botão **Jogar**. **Ataque** mostra o pátio e o botão **Explorar**. Durante o jogo, **Esc** ou o botão **Menu** param a cena e abrem as opções Continuar, Reiniciar, Ajustes, Como jogar e Menu inicial. O modo do Treino também pode ser trocado ali. As setas e **Enter** funcionam no menu. Para observar a cena parada sem o menu, continue usando **Espaço**.
 
 **Câmera livre em terceira pessoa.** Escolha **Jogar** e mova o mouse. Dê uma volta completa em torno do personagem parado: o corpo não vira. Ande com **W, A, S, D** e olhe para outro lado. Segure o botão direito e veja a arma subir e a câmera chegar perto do ombro, com a mira no mesmo ponto. Encoste em uma parede ou caixa: a câmera se aproxima sem atravessar.
 
@@ -13,6 +13,8 @@ Simulador 3D em terceira pessoa para experimentar impactos, reações e quedas. 
 **Quedas diferentes.** Selecione NPCs, escopeta e 0,5×. Faça o mesmo disparo no pé em várias rodadas e use **T** entre elas. Observe qual pé está à frente, quando o joelho cede e como os braços se abrem. Tente também repetir o teste no modo Manequins.
 
 Nos manequins e nos impactos nas pernas, o simulador alterna quatro formas de perder o apoio. O corpo pode avançar sobre o pé de apoio, ceder para o lado ferido, compensar para o lado oposto ou girar sobre a base. Cada alvo mantém o histórico das escolhas ao reiniciar. A resposta também leva em conta a posição dos pés, a distribuição do peso, a velocidade anterior e o sentido do impacto. As articulações e as colisões determinam a posição final. Ainda podem ocorrer quedas parecidas. Os pontos de vida e o limite de dano por arma permanecem iguais.
+
+**Pátio de cargas (prévia do Ataque).** Escolha **Ataque** e **Explorar**. Segure **Shift** com **W** para correr e veja o corpo inclinar e os dois pés saírem do chão. Pare atrás de uma barreira listrada e pressione **C**: o personagem se ajoelha e fica escondido, mas você ainda vê por cima. Segure o botão direito para subir a arma e atirar sobre a barreira. Atravesse o contêiner amarelo, aberto dos dois lados, e procure o portão ao fundo e as duas entradas laterais. É por ali que os inimigos vão chegar em uma próxima etapa. Por enquanto o pátio está vazio.
 
 **Armados.** Selecione **Armados** no menu ou pressione **N** a partir do modo NPCs. Os três personagens carregam duas carabinas e uma escopeta ao todo. Andam por trechos do galpão, param para observar e não disparam. Para testar a reação do grupo, dispare no piso. Os NPCs se deslocam em ritmos diferentes, agacham atrás de barreiras numeradas, espiam e voltam a patrulhar quando a área fica em silêncio. Novos disparos prolongam o tempo de proteção. O botão de pausa e a câmera livre permitem examinar os movimentos de lado.
 

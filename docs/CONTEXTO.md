@@ -25,7 +25,8 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 
 ## Modos e controles essenciais
 
-- O jogo abre na tela inicial. **Treino** reúne os três modos abaixo. **Ataque** está anunciado como "Em breve". O plano aprovado tem ondas de inimigos que atiram em um Pátio de cargas, com três dificuldades.
+- O jogo abre na tela inicial. **Treino** reúne os três modos abaixo. **Ataque** está em prévia: abre o Pátio de cargas, sem personagens. O plano aprovado tem ondas de inimigos que atiram, com três dificuldades. Eles chegarão pelo portão e pelas duas laterais (`ways` em `src/yard.js`).
+- No pátio, **Shift** corre e **C** agacha, também com botões no toque. Não há câmera livre nem **N**. A altura do corpo agachado (1,15 m) fica abaixo das barreiras (1,16 m): mude as duas juntas. A câmera desce menos que o corpo para o jogador ver por cima da proteção.
 - **NPCs** é o modo selecionado ao abrir. Cada personagem começa com 100 pontos de vida. A perna pode falhar antes de a vida terminar. A pistola, a carabina e a escopeta acumulam perda de apoio em ritmos diferentes.
 - **Manequins** libera as articulações no primeiro impacto. Esse modo permite isolar o movimento sem gestos de dor ou barra de vida.
 - **Armados** usa os mesmos ferimentos dos NPCs. Há duas carabinas, uma escopeta e três barreiras físicas. Um acerto isolado no objeto pode derrubá-lo sem descontar vida do personagem.
@@ -45,6 +46,8 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 | `src/ground.js` | Captura da posição de queda, respiração e tentativas de apoio do ferido |
 | `src/shoulder.js` | Câmera em volta do personagem, enquadramento inicial e aproximação diante de obstáculos |
 | `src/patrol.js`, `src/hangar.js` | Rotas, pés apoiados, abrigo, obstáculos e geometria do galpão |
+| `src/place.js` | Lugar ativo (`here`): paredes, objetos, limites, luz e ponto de partida. Física, câmera e disparos só enxergam esse lugar. `moveTo` em `src/physics.js` faz a troca. |
+| `src/yard.js`, `src/props.js` | Geometria do Pátio de cargas e as cargas usadas nos dois lugares |
 | `src/arsenal.js`, `src/longGun.js`, `src/player.js` | Parâmetros das armas, modelos compartilhados e personagem do jogador de corpo inteiro (poses, braços, pernas e passos) |
 | `src/engine.js`, `src/effects.js` | Three.js, materiais, sombras, efeitos e som |
 | `src/quality.js` | Resolução automática e níveis de qualidade da imagem |
@@ -72,6 +75,7 @@ Use Node.js 20 ou superior e npm. O servidor de desenvolvimento usa Python 3. Na
 | `node tests/reactions.cjs` | Regiões, armas, variedade, repouso, feridos, patrulha, barreiras, desarmamento e botas ao agachar |
 | `node tests/falls.cjs` | Tendência de queda por ponto do tiro, tempo em pé, passos, tiros seguidos e reinício |
 | `node tests/camera.cjs` | Câmera fora de paredes e obstáculos, mira estável ao aproximar, botas sem deslizar e desvio dos personagens |
+| `node tests/yard.cjs` | Pátio: caminhos até as entradas, câmera, barreiras, altura agachado, botas ao correr e volta ao galpão sem sobras |
 | `node tests/quality.cjs` | Resolução automática em computadores simulados: rápido, lento, limitado pelo processador e com tela de 30 a 144 Hz |
 | `node tests/play.cjs` | HTML já gerado no Chromium, imagem WebGL, menu, controles, câmera, troca de modos e toque em tela simulada |
 

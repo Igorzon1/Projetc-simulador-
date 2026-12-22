@@ -63,15 +63,15 @@ export const ready = Promise.all(
 const shadowSize = 1536
 const shadowMap = new T.WebGLRenderTarget(shadowSize, shadowSize)
 shadowMap.depthTexture = new T.DepthTexture(shadowSize, shadowSize, T.UnsignedIntType)
-const sun = new T.OrthographicCamera(-9, 9, 8, -8, 0.1, 44)
-sun.position.set(-11, 15, -8)
-sun.lookAt(0, 0, -2)
-sun.updateMatrixWorld()
-const lightMatrix = new T.Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse)
+const sun = new T.OrthographicCamera()
 const depth = new T.MeshDepthMaterial({ side: T.DoubleSide })
 const uniforms = {
   shadowTex: { value: shadowMap.depthTexture },
-  sm: { value: lightMatrix },
+  sm: { value: new T.Matrix4() },
+  sunDir: { value: v() },
+  soft: { value: new T.Vector2() },
+  outside: { value: 0 },
+  lamps: { value: [v(), v(), v(), v()] },
   normalTex: { value: null },
   burst: { value: 0 },
   muzzle: { value: v() },
@@ -79,6 +79,22 @@ const uniforms = {
 export function flash(x, point) {
   uniforms.burst.value = x
   uniforms.muzzle.value.copy(point)
+}
+// The light belongs to the place. `at` is the centre of the area that gets
+// shadows, `from` is where the sun stands.
+export function setLight({ from, at, size, near, far, soft, bias, lamps, view = 55 }) {
+  Object.assign(sun, { left: -size[0], right: size[0], top: size[1], bottom: -size[1], near, far })
+  sun.position.copy(from)
+  sun.lookAt(at)
+  sun.updateProjectionMatrix()
+  sun.updateMatrixWorld()
+  uniforms.sm.value.multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse)
+  uniforms.sunDir.value.subVectors(from, at).normalize()
+  uniforms.soft.value.set(soft, bias)
+  // Under the open sky the shader follows the low sun instead of the windows.
+  uniforms.outside.value = lamps ? 1 : 0
+  if (lamps) uniforms.lamps.value = lamps
+  camera.far = view
 }
 const vertexShader = `
 varying vec3 P,N;
@@ -92,13 +108,26 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*p;
 }
 `
+const skyCode = `
+vec3 sky(vec3 d){
+ float h=max(d.y,0.);
+ float s=max(dot(d,sunDir),0.);
+ float side=dot(normalize(d.xz+1e-4),normalize(sunDir.xz))*.5+.5;
+ vec3 c=mix(mix(vec3(.60,.55,.60),vec3(.90,.66,.46),side),vec3(.48,.55,.67),smoothstep(0.,.30,h));
+ c=mix(c,vec3(.22,.34,.52),smoothstep(.16,.85,h));
+ c*=.80+.24*side;
+ return c+vec3(1.,.56,.22)*(pow(s,5.)*.20+pow(s,40.)*.34);
+}
+`
 const fragmentShader = `
 varying vec3 P,N;
 varying vec2 U;
 uniform sampler2D tex,shadowTex,normalTex;
 uniform mat4 sm;
-uniform vec3 tint,muzzle;
-uniform float polish,mode,burst,noiseAmount,strength;
+uniform vec3 tint,muzzle,sunDir;
+uniform vec2 soft;
+uniform float polish,mode,burst,noiseAmount,strength,outside;
+uniform vec3 lamps[4];
 float sat(float a){return clamp(a,0.,1.);}
 float square(float a){return a*a;}
 float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -107,7 +136,7 @@ float shadow(vec3 pos){
  if(max(abs(pr.x-.5),abs(pr.y-.5))>.495)return 1.;
  float oc=0.;
  for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)
- oc+=step(pr.z-.00038,texture2D(shadowTex,pr.xy+vec2(float(a),float(b))*.00085).r);
+ oc+=step(pr.z-soft.y,texture2D(shadowTex,pr.xy+vec2(float(a),float(b))*soft.x).r);
  return oc/9.;
 }
 vec3 lamp(vec3 lp, vec3 n,vec3 eye,float gloss){
@@ -115,6 +144,36 @@ vec3 lamp(vec3 lp, vec3 n,vec3 eye,float gloss){
  float diffuse=.17+.83*max(dot(n,d),0.);
  float spec=pow(sat(dot(n,normalize(eye+d))),19.)*gloss*1.2;
  return vec3(diffuse/(1.+r*.42),spec/(1.+r*.09),0.);
+}
+${skyCode}
+// Late afternoon in the open: low warm sun, blue light from above.
+vec3 evening(vec3 color,vec3 n,vec3 eye,float dist,float spec){
+ float figure=mode==2.||mode==3.?1.:0.;
+ float lit=1.;
+ vec3 low=normalize(vec3(sunDir.x,.1,sunDir.z));
+ vec3 light,gloss=vec3(0.);
+ if(mode==5.)light=vec3(1.);
+ else {
+  // A figure would shade itself in patches. It looks for shade further out.
+  lit=shadow(P+n*.07+sunDir*figure*.42);
+  float toward=dot(n,low)*.5+.5;
+  vec3 ambient=mix(vec3(.25,.215,.20),vec3(.43,.47,.57),n.y*.5+.5)+vec3(.23,.13,.06)*toward*toward;
+  ambient*=mix(.62+.38*smoothstep(0.,1.2,P.y+n.y),.82+.18*smoothstep(0.,.6,P.y),figure);
+  light=ambient+vec3(1.46,.90,.50)*max(dot(n,sunDir),0.)*lit;
+  float edge=pow(1.-sat(dot(eye,n)),3.);
+  gloss=vec3(1.,.70,.42)*pow(sat(dot(n,normalize(sunDir+eye))),22.)*spec*lit*1.1;
+  gloss+=vec3(1.,.62,.32)*edge*toward*lit*(.10+.22*figure);
+  vec3 near=vec3(0.);
+  for(int i=0;i<4;i++)near+=lamp(lamps[i],n,eye,spec);
+  light+=near.x*vec3(1.,.60,.29)*1.5;
+  gloss+=near.y*vec3(1.,.60,.29)*.5;
+  if(mode==1.)gloss+=sky(reflect(-eye,n))*spec*(.10+.95*edge);
+  vec3 ff=lamp(muzzle,n,eye,spec);
+  light+=burst*(ff.x*3.+ff.y)*vec3(1.,.53,.23);
+ }
+ vec3 col=color*light+gloss;
+ float far=dist*.0035+dist*dist*.00017;
+ return mix(col,sky(normalize(vec3(-eye.x,.035,-eye.z))),1.-exp(-far));
 }
 void main(){
  vec4 al=texture2D(tex,U);
@@ -125,7 +184,6 @@ void main(){
  float dist=distance(cameraPosition,P);
  vec3 n=normalize(N);
  vec3 color=al.rgb*tint*strength;
- vec3 sunDir=normalize(vec3(-11.,15.,-6.));
  float spec=polish;
  vec3 ice=vec3(.70,.90,1.);
  vec3 amber=vec3(1.,.53,.23);
@@ -137,7 +195,8 @@ void main(){
   spec*=.25+sat((.25-al.g)*7.);
   color=mix(color,vec3(.29,.32,.33),.18);
  }
- if(mode==2.||mode==3.){
+ if(outside>.5)col=evening(color,n,eye,dist,spec);
+ else if(mode==2.||mode==3.){
   float isHuman=mode==2.?1.:0.;
   float rim=pow(1.-sat(dot(eye,n)),3.);
   float side=sat(dot(n,normalize(vec3(-1.,.95,-.55))));
@@ -193,6 +252,48 @@ void main(){
  gl_FragColor=vec4(col+fleck*noiseAmount,al.a);
 }
 `
+// Sky for an open place. It is drawn last, where nothing else was.
+export function dome(g) {
+  const m = new T.ShaderMaterial({
+    uniforms: { sunDir: uniforms.sunDir },
+    vertexShader: `
+varying vec3 D;
+void main(){
+ D=position;
+ gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*60.,1.);
+}
+`,
+    fragmentShader: `
+varying vec3 D;
+uniform vec3 sunDir;
+${skyCode}
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){
+ vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);
+}
+void main(){
+ vec3 d=normalize(D);
+ vec3 c=sky(d);
+ float h=max(d.y,0.);
+ float s=max(dot(d,sunDir),0.);
+ // Long thin clouds, lit from below on the side of the sun.
+ vec2 q=d.xz/(h+.16)*vec2(.9,2.3);
+ float cloud=noise(q)*.54+noise(q*2.3+3.1)*.28+noise(q*5.1+7.7)*.18;
+ cloud=smoothstep(.47,.80,cloud)*smoothstep(.015,.16,h);
+ c=mix(c,mix(vec3(.47,.46,.55),vec3(1.02,.72,.50),.25+.75*pow(s,1.6)),cloud*.62);
+ c+=vec3(1.,.80,.52)*smoothstep(.9986,.9994,s)*(1.-.7*cloud);
+ gl_FragColor=vec4(c+(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.012,1.);
+}
+`,
+    side: T.BackSide,
+    depthWrite: false,
+  })
+  const o = mesh(g, new T.SphereGeometry(1, 24, 16), m)
+  o.frustumCulled = false
+  o.renderOrder = 5
+  return o
+}
 const mats = new Map()
 export function mat(color, map = 'white', s = 1, mode = 0, polish = 0.16, repeat = 1, yy = repeat) {
   let id = [color, map.uuid || map, s, mode, polish, repeat, yy].join()
@@ -274,6 +375,39 @@ export function loft(g, m, rings, n = 32, power = 1, wave = null) {
   geo.computeVertexNormals()
   return mesh(g, geo, m)
 }
+// A shot only looks at the pieces of a large mesh that lie on its way. The
+// parts were merged in order, so neighbouring triangles are close together.
+const PIECE = 64 * 3
+function sliced(o) {
+  const geo = o.geometry,
+    at = geo.attributes.position
+  if (at.count < PIECE * 3) return
+  let pieces = null
+  const inverse = new T.Matrix4(),
+    ray = new T.Ray(),
+    p = v()
+  o.raycast = function (caster, hits) {
+    if (!pieces) {
+      pieces = []
+      for (let start = 0; start < at.count; start += PIECE) {
+        const area = new T.Box3()
+        for (let i = start; i < Math.min(at.count, start + PIECE); i++)
+          area.expandByPoint(p.fromBufferAttribute(at, i))
+        pieces.push({ start, area: area.expandByScalar(0.001) })
+      }
+    }
+    ray.copy(caster.ray).applyMatrix4(inverse.copy(this.matrixWorld).invert())
+    for (const { start, area } of pieces) {
+      if (!area.containsPoint(ray.origin)) {
+        if (!ray.intersectBox(area, p)) continue
+        if (p.applyMatrix4(this.matrixWorld).distanceTo(caster.ray.origin) > caster.far) continue
+      }
+      geo.setDrawRange(start, PIECE)
+      T.Mesh.prototype.raycast.call(this, caster, hits)
+    }
+    geo.setDrawRange(0, Infinity)
+  }
+}
 export function batch(g) {
   g.updateWorldMatrix(true, true)
   const base = g.matrixWorld.clone().invert(),
@@ -287,7 +421,7 @@ export function batch(g) {
     }
   })
   g.clear()
-  for (const [m, list] of buckets) mesh(g, mergeGeometries(list), m)
+  for (const [m, list] of buckets) sliced(mesh(g, mergeGeometries(list), m))
   g.userData.batched = true
   return g
 }

@@ -27,17 +27,19 @@ import {
   half,
   clamp,
 } from './engine.js'
-import { movables, solids, staticObjects, barricades } from './hangar.js'
+import { here, enter } from './place.js'
 export const sim = new C.World({ gravity: new C.Vec3(0, -9.81, 0), allowSleep: true })
 sim.solver.iterations = 25
 sim.broadphase = new C.SAPBroadphase(sim)
 sim.defaultContactMaterial.friction = 0.59
 sim.defaultContactMaterial.restitution = 0.025
 sim.defaultContactMaterial.contactEquationStiffness = 1.2e6
+// Whoever is in the active place. The others wait in `everyone`.
 export const targets = []
-const bodies = [],
-  parts = [],
+const everyone = [],
   lookup = new Map()
+// Loose objects and limbs that are present, in that order.
+let bodies = []
 const V = (x = 0, y = 0, z = 0) => new C.Vec3(x, y, z)
 const cv = (a) => V(a.x, a.y, a.z)
 const orange = mat(0xef7625, 'grain', 1.57, 4, 0.34),
@@ -149,9 +151,6 @@ function register(o) {
   g.traverse((child) => {
     if (child.isMesh) lookup.set(child, o)
   })
-  parts.push(g)
-  bodies.push(o)
-  sim.addBody(body)
   if (target) {
     body.actor = target
     body.collisionFilterGroup = 2
@@ -163,7 +162,7 @@ function register(o) {
 }
 function dummy(x, z, turn, id) {
   let target = { id, fallen: false, parts: [] }
-  targets.push(target)
+  everyone.push(target)
   const rot = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), turn)
   target.rot = rot
   function pos(X, Y, Z = 0) {
@@ -487,17 +486,6 @@ function dropWeapon(a, direction, factor, direct) {
   sync(prop)
 }
 export function initPhysics(onLand) {
-  for (const wall of barricades) {
-    const { x, z, w, h, d } = wall
-    wall.body = new C.Body({
-      mass: 0,
-      position: V(x, h / 2, z),
-      shape: new C.Box(V(w / 2, h / 2, d / 2)),
-    })
-    wall.name = 'Barreira'
-    wall.fixed = true
-    lookup.set(wall.g, wall)
-  }
   let ground = new C.Body({ mass: 0, shape: new C.Plane() })
   ground.quaternion.setFromEuler(-half, 0, 0)
   sim.addBody(ground)
@@ -511,20 +499,59 @@ export function initPhysics(onLand) {
       a.landing = sim.time + 0.22
       onLand(v(pt.x, 0.023, pt.z), clamp((speed * Math.sqrt(body.mass)) / 10, 0.3, 1))
     })
-  for (const { x, y, z, w, h, d } of [
-    ...solids,
-    { x: 0, y: 3, z: -9.75, w: 18, h: 6, d: 1 },
-    { x: -8, y: 3, z: 0, w: 0.5, h: 6, d: 20 },
-    { x: 8, y: 3, z: 0, w: 0.5, h: 6, d: 20 },
-  ])
-    sim.addBody(new C.Body({ mass: 0, position: V(x, y, z), shape: new C.Box(V(w / 2, h / 2, d / 2)) }))
-  for (let p of movables) {
-    p.name = p.cylinder ? 'Barril' : 'Caixa'
-    register(p)
-  }
   dummy(0, 0, 0, 0)
   dummy(-1.93, -2.93, 0.39, 1)
   dummy(2.218, -1.71, -0.49, 2)
+  for (const a of everyone) {
+    a.links = sim.constraints.filter((c) => c.bodyA.actor === a)
+    a.links.forEach((c) => sim.removeConstraint(c))
+  }
+  moveTo(here, true)
+}
+// Bodies of a place are made the first time someone goes there.
+function furnish(p) {
+  const block = ({ x, y, z, w, h, d }) =>
+    new C.Body({ mass: 0, position: V(x, y, z), shape: new C.Box(V(w / 2, h / 2, d / 2)) })
+  p.bodies = [...p.solids, ...p.limits].map(block)
+  for (const wall of p.barricades) {
+    wall.body = block({ ...wall, y: wall.h / 2 })
+    wall.name = 'Barreira'
+    wall.fixed = true
+    lookup.set(wall.g, wall)
+  }
+  for (const o of p.movables) {
+    o.name = o.cylinder ? 'Barril' : 'Caixa'
+    register(o)
+    p.glow.add(o.sh)
+  }
+}
+function present(a, here) {
+  for (const o of a.parts) {
+    if (here) {
+      world.add(o.g)
+      sim.addBody(o.body)
+    } else {
+      o.g.removeFromParent()
+      sim.removeBody(o.body)
+    }
+    o.sh.visible = here
+  }
+  if (here) a.links.forEach((c) => sim.addConstraint(c))
+  else a.links.forEach((c) => sim.removeConstraint(c))
+}
+// Leaves the active place and enters another, with or without the cast.
+export function moveTo(p, people) {
+  resetPhysics()
+  for (const a of targets) present(a, false)
+  for (const b of [...(here.bodies || []), ...bodies.filter((o) => !o.target).map((o) => o.body)])
+    sim.removeBody(b)
+  enter(p)
+  if (!p.bodies) furnish(p)
+  for (const b of [...p.bodies, ...p.movables.map((o) => o.body)]) sim.addBody(b)
+  targets.length = 0
+  if (people) targets.push(...everyone)
+  for (const a of targets) present(a, true)
+  bodies = [...p.movables, ...targets.flatMap((a) => a.parts)]
   resetPhysics()
 }
 function sync(o) {
@@ -563,10 +590,10 @@ function loseHat(a, direction, force, direct = false) {
   sync(hat)
 }
 export function resetPhysics(human = false, armed = false) {
-  for (const wall of barricades) {
+  for (const wall of here.barricades) {
     wall.g.visible = wall.sh.visible = armed
     if (armed && !wall.body.world) sim.addBody(wall.body)
-    if (!armed && wall.body.world) sim.removeBody(wall.body)
+    if (!armed && wall.body?.world) sim.removeBody(wall.body)
   }
   for (const t of targets) {
     t.origin.copy(t.spawn)
@@ -787,8 +814,8 @@ export function stepPhysics(dt) {
 }
 export function hitTest(ray) {
   world.updateMatrixWorld()
-  const objects = [...parts, ...staticObjects]
-  for (const wall of barricades) if (wall.g.visible) objects.push(wall.g)
+  const objects = [...bodies.map((o) => o.g), ...here.statics]
+  for (const wall of here.barricades) if (wall.g.visible) objects.push(wall.g)
   for (const actor of targets) if (actor.patrol) objects.push(actor.weapon.g)
   for (const { hat } of targets) if (hat?.loose) objects.push(hat.g)
   const h = ray.intersectObjects(objects, true)[0]
@@ -956,7 +983,6 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
 export function downCount() {
   return targets.filter((t) => t.fallen).length
 }
-export const PLAYER_BOUNDS = { minX: -7.0, maxX: 7.0, minZ: -8.75, maxZ: 8.9 }
 function pushOutBox(pos, x, z, hx, hz, radius) {
   const cx = clamp(pos.x, x - hx, x + hx)
   const cz = clamp(pos.z, z - hz, z + hz)
@@ -981,8 +1007,9 @@ function pushOutBox(pos, x, z, hx, hz, radius) {
   }
 }
 export function resolvePlayerCollision(pos, radius = 0.35) {
-  pos.x = clamp(pos.x, PLAYER_BOUNDS.minX, PLAYER_BOUNDS.maxX)
-  pos.z = clamp(pos.z, PLAYER_BOUNDS.minZ, PLAYER_BOUNDS.maxZ)
+  const { floor, solids, barricades, movables } = here
+  pos.x = clamp(pos.x, floor.minX, floor.maxX)
+  pos.z = clamp(pos.z, floor.minZ, floor.maxZ)
   for (let pass = 0; pass < 2; pass++) {
     for (const s of solids) {
       if (s.y - s.h * 0.5 > 1.7 || s.y + s.h * 0.5 < 0) continue
@@ -1020,8 +1047,8 @@ export function resolvePlayerCollision(pos, radius = 0.35) {
       pos.x = p.x + ((pos.x - p.x) / d) * r
       pos.z = p.z + ((pos.z - p.z) / d) * r
     }
-    pos.x = clamp(pos.x, PLAYER_BOUNDS.minX, PLAYER_BOUNDS.maxX)
-    pos.z = clamp(pos.z, PLAYER_BOUNDS.minZ, PLAYER_BOUNDS.maxZ)
+    pos.x = clamp(pos.x, floor.minX, floor.maxX)
+    pos.z = clamp(pos.z, floor.minZ, floor.maxZ)
   }
   return pos
 }

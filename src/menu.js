@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id)
 const PLACES = {
   attack: {
     name: 'Pátio de cargas',
-    text: 'Em breve. Inimigos armados vão chegar em ondas e atirar em você. Use as caixas e os contêineres como proteção.',
+    text: 'Conheça o cenário do Ataque: ande, corra, agache atrás das barreiras e atire. Os inimigos que atiram chegam na próxima etapa.',
   },
   training: {
     name: 'Galpão 07',
@@ -24,12 +24,17 @@ export function describeMode(id) {
   $('modeText').textContent = MODES[id].text
   $('where').textContent = MODES[id].name
 }
+let picked = 'training',
+  onPick = () => {}
 function choose(id) {
+  picked = id
   for (const name in PLACES) $(name).setAttribute('aria-pressed', String(name === id))
   $('placeName').textContent = PLACES[id].name
   $('placeText').textContent = PLACES[id].text
   for (const part of ['modes', 'modeText']) $(part).hidden = id !== 'training'
-  $('play').hidden = id !== 'training' || open === 'pause'
+  $('play').hidden = open === 'pause'
+  $('play').textContent = id === 'attack' ? 'Explorar' : 'Jogar'
+  if (open === 'title') onPick(id)
 }
 const visible = () => [...$('menuList').children].filter((b) => b.offsetParent)
 export function showMenu(kind) {
@@ -42,19 +47,21 @@ export function showMenu(kind) {
     document.activeElement?.blur?.()
     return
   }
-  choose('training')
+  choose(picked)
   menu.scrollTop = 0
   visible()
-    .find((b) => b.id === (kind === 'title' ? 'training' : 'resume'))
+    .find((b) => b.id === (kind === 'title' ? picked : 'resume'))
     .focus({ preventScroll: true })
 }
-export function initMenu(actions) {
-  $('attack').addEventListener('click', () => choose('attack'))
-  $('training').addEventListener('click', () => {
-    choose('training')
-    // From the keyboard, a second Enter starts.
-    $('play').focus({ preventScroll: true })
-  })
+// `pick` hears about the place on show, so the scene behind can follow.
+export function initMenu(pick, actions) {
+  onPick = pick
+  for (const id in PLACES)
+    $(id).addEventListener('click', () => {
+      choose(id)
+      // From the keyboard, a second Enter starts.
+      $('play').focus({ preventScroll: true })
+    })
   for (const [id, act] of Object.entries(actions)) $(id).addEventListener('click', act)
   $('menu').addEventListener('keydown', (e) => {
     const move = { ArrowDown: 1, ArrowUp: -1 }[e.code]
