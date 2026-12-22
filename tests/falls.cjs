@@ -4,7 +4,7 @@
 const part = process.argv[2]
 if (!part) {
   const { spawn } = require('node:child_process')
-  for (const name of ['head', 'side', 'graze', 'chest', 'left', 'right', 'burst'])
+  for (const name of ['head', 'side', 'graze', 'lateral', 'chest', 'left', 'right', 'burst'])
     spawn(process.execPath, [__filename, name], { stdio: 'inherit' }).on('close', (code) => {
       if (code !== 0) process.exitCode = 1
     })
@@ -18,7 +18,8 @@ const source = buildSync({
     contents: `
   export * from './physics.js'
   export {makeHangar} from './hangar.js'
-  export {v} from './engine.js'
+  export {T, v} from './engine.js'
+  export {read} from './stagger.js'
   export {weapons} from './arsenal.js'
   export {actorState} from './people.js'
 `,
@@ -37,7 +38,11 @@ const {
   initPhysics,
   resetPhysics,
   makeHangar,
+  T,
   v,
+  read,
+  hitTest,
+  alertActors,
   applyHit,
   updateActors,
   stepPhysics,
@@ -84,7 +89,9 @@ function play(i, x, y, way = FRONT, weapon = 0, hp = 100, rounds = ROUNDS) {
     const run = { hp: a.hp, state: actorState(a), steps: 0, up: 0, ground: 0, jump: 0, slide: 0 }
     let before = a.parts.map((p) => p.g.position.clone())
     const initial = before
-    const axis = v(...way).normalize().applyQuaternion(a.rot)
+    const axis = v(...way)
+      .normalize()
+      .applyQuaternion(a.rot)
     for (let n = 1; n < 480; n++) {
       const planted =
         a.sway && [6, 12].filter((k) => a.sway.feet[k < 9 ? -1 : 1].y === 0 && !a.sway.step)
@@ -168,6 +175,8 @@ const sections = {
   graze() {
     for (const side of [-1, 1]) {
       const temple = play(0, 0, 0.02, [side, 0, 0])
+      assert(temple.every((r) => !r.hp && !r.steps && r.up > 0 && r.up < 0.25))
+      assert(middle(temple, 'ground') > 0 && middle(temple, 'ground') < 1.2)
       assert(count(temple, (r) => r.at.x * side > 0) >= most, 'têmpora deve ir com o tiro')
     }
     const graze = play(0, 0.095, 0.02)
@@ -175,6 +184,52 @@ const sections = {
     assert(count(graze, (r) => r.standing) >= ROUNDS / 2, 'raspão deve deixar a maioria em pé')
     assert(new Set(graze.map((r) => r.steps)).size > 2, 'raspão com passos sempre iguais')
     console.log('OK — têmpora acompanha o tiro e raspão só atordoa')
+  },
+  lateral() {
+    const gun = weapons[0]
+    for (const a of targets)
+      for (const side of [-1, 1]) {
+        // Two broad paths 5 mm apart used to give opposite results. The
+        // other paths only clip the nose or the back of the head.
+        for (const [y, z, hp] of [
+          [-0.08, 0.05, 0],
+          [-0.08, 0.055, 0],
+          [0, 0.1, 41],
+          [0, -0.105, 41],
+        ]) {
+          resetPhysics(true)
+          tick(12)
+          const head = a.parts[0]
+          const dir = v(side, 0, 0).applyQuaternion(head.g.quaternion)
+          const from = v(-side, y, z).applyQuaternion(head.g.quaternion).add(head.g.position)
+          const hit = hitTest(new T.Raycaster(from, dir, 0, 1.4))
+          assert(hit?.obj === head, 'trajetória deve realmente tocar a malha da cabeça')
+          applyHit(hit, dir, gun.force, gun.damage, gun, true)
+          assert.equal(a.hp, hp, 'contato lateral em ' + z)
+        }
+        resetPhysics(true)
+        tick(12)
+        const head = a.parts[0]
+        for (const axis of [v(0, side, 0), v(0, 0, side), v(side, 0, 0)]) {
+          const dir = axis.applyQuaternion(head.g.quaternion)
+          assert(read(head, { point: head.g.position }, dir).span > 0.13, 'fenda no volume da cabeça')
+        }
+        a.hp = 30
+        shoot(a, 1, 0.105, 0, [side, 0, 0])
+        assert(a.sway.drift.x * side > 0, 'o primeiro impulso no tórax deve acompanhar o disparo')
+
+        resetPhysics(true, true)
+        tick(47)
+        const pos = a.parts[0].g.position.clone()
+        const dir = v(side, 0, 0).applyQuaternion(a.rot)
+        const origin = pos.clone().sub(dir)
+        alertActors(origin)
+        tick()
+        assert(pos.distanceTo(a.parts[0].g.position) < 0.025, 'salto antes da reação ao alerta')
+        const first = hitTest(new T.Raycaster(origin, dir, 0, 1.4))
+        assert(first?.obj === a.parts[0], 'primeiro disparo no armado perdeu o alvo')
+      }
+    console.log('OK — contato lateral, raspões finos, direção do tórax e primeiro alerta dos armados')
   },
   chest() {
     const chest = play(1, 0.01, 0.02, FRONT, 0, 30, 18)

@@ -4,6 +4,13 @@ O código importado para este repositório começa na versão 6. As entradas ant
 
 ## v7 (em desenvolvimento) · Câmera livre e quedas pelo ponto do tiro
 
+### Acertos de perfil
+
+- O jogo mede o trecho da trajetória dentro do contorno 3D da cabeça do NPC. Acertos largos de perfil passam a esgotar a vida mesmo perto da mandíbula. Um raspão com a pistola ainda pode deixar o personagem em pé.
+- Um disparo lateral pelo centro da cabeça inicia a queda sem uma sequência de passos. No tórax, o impulso inicial acompanha o disparo. Os apoios e as colisões ainda podem mudar o rumo da queda.
+- No Treino, os Armados começam a inclinar o corpo à medida que aceleram para o abrigo. O alerta do primeiro tiro deixava a cabeça mudar de posição em um único passo da simulação.
+- No Pátio, o jogador agachado recolhe um pouco mais a cabeça enquanto mantém a arma baixa para ficar coberto pela barreira.
+
 ### Personagens e roupas
 
 - O jogador e os três NPCs ganharam rostos originais com nariz, olhos, boca e mandíbula modelados numa superfície contínua. Uma imagem compartilhada dá cor à pele, aos olhos e à barba. As expressões são fixas.
@@ -14,7 +21,7 @@ O código importado para este repositório começa na versão 6. As entradas ant
 ### Movimento no início da queda
 
 - Quando um acerto no tórax esgota a vida, os ombros recuam na direção do impacto antes de o quadril ceder. Os braços acompanham o giro em ritmos diferentes.
-- Um acerto central na cabeça transmite mais movimento à parte superior do tronco durante a passagem para a queda. Acertos laterais continuam permitindo passos de desequilíbrio.
+- Um acerto central na cabeça transmite mais movimento à parte superior do tronco durante a passagem para a queda. Acertos de frente fora do centro continuam permitindo passos de desequilíbrio.
 - O ajuste usa o movimento das articulações existentes. Dano, trajetória dos projéteis e cálculo de colisões permanecem iguais.
 
 ### Ataque: inimigos, vida e queda do jogador

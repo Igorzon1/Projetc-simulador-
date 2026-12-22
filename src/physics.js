@@ -3,7 +3,7 @@ import { longGun, handgun } from './longGun.js'
 import { balance } from './balance.js'
 import { captureGround, moveGround } from './ground.js'
 import { weapons } from './arsenal.js'
-import { read, decisive, foresee, jolt } from './stagger.js'
+import { read, direct, decisive, foresee, jolt } from './stagger.js'
 import { addMuscle, tense, relax, weaken, pull } from './muscle.js'
 import {
   takeDamage,
@@ -1033,7 +1033,7 @@ function behind(hits, direction) {
     const o = owner(next.object)
     if (o?.target !== a) continue
     if (ARMS.includes(o.rigIndex)) arm ??= [next, o]
-    else if (!arm || o.rigIndex > 3 || read(o, next, direction).edge < 0.8) return [next, o]
+    else if (!arm || o.rigIndex > 3 || direct(read(o, next, direction))) return [next, o]
   }
   return arm || [h, obj]
 }

@@ -954,6 +954,9 @@ export function animateActor(a, dt) {
   // Keep the recoil through handover. Recovering the torso too early
   // would reverse its angular momentum just as the joints go dynamic.
   const recoil = fall && !kneeSide
+  // Leave some asymmetry, but don't let a random shoulder drop cancel
+  // an already lateral recoil before the joints take over.
+  const recoilSide = recoil ? lateral * release * (1 - 0.7 * Math.abs(a.dirX)) : 0
   // With no brace the knees give way and only momentum carries the arms.
   const effort = recoil && !fall.plan.brace ? 0.15 : 1
   const hit = sway ? 0 : (recoil ? smooth(phase / 0.92) : pulse(age, 0.083, 0.32)) * a.intensity,
@@ -997,7 +1000,8 @@ export function animateActor(a, dt) {
     0.012 * breeze +
     hit * a.dirX * 0.072 +
     swayStep +
-    lateral * (sink * 0.113 + (recoil ? release * 0.048 : 0))
+    lateral * sink * 0.113 +
+    recoilSide * 0.048
   const depth =
     a.travel.z -
     0.148 * duck -
@@ -1064,7 +1068,8 @@ export function animateActor(a, dt) {
     -0.16 * a.lean * pain +
     (0.093 + 0.126 * limpBend) * a.leg -
     0.24 * hit * a.dirX -
-    lateral * (sink * 0.26 + (recoil ? release * 0.17 : 0)) +
+    lateral * sink * 0.26 -
+    recoilSide * 0.17 +
     (sway?.trunk.z || 0)
   const waist = blend(2, quat(bend * 0.36 + flinch * 0.19, twist * 0.25, lean * 0.34))
   const chest = blend(1, quat(bend + flinch, twist, lean))

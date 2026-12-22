@@ -76,13 +76,14 @@ function supple(m) {
   m.position.copy(REST)
   soft.push({ m, at: position.array.slice(), n: normal.array.slice() })
 }
-function bendNeck(turn) {
+function bendNeck(turn, tuck = 0) {
   const neck = new T.Quaternion().slerp(turn, 0.42)
   const shift = NOD.clone()
     .sub(ROOT)
     .applyQuaternion(neck)
     .add(ROOT)
     .sub(NOD.clone().applyQuaternion(turn))
+  shift.y -= tuck
   head.quaternion.copy(turn)
   head.position.copy(REST).add(shift)
   const a = v(),
@@ -863,6 +864,7 @@ export function pose({
           -0.07 * raised,
         ),
       ),
+    0.018 * duck * (1 - raised),
   )
   spine.updateMatrixWorld()
   const socket = (s) => hero.worldToLocal(body.localToWorld(v(s * 0.204, -0.295 + 0.003 * breath, 0)))

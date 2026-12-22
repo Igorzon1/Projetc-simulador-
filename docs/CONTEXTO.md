@@ -17,7 +17,7 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 | O acerto no pé parecia uma queda sentada | O calcanhar recua, o peso passa ao outro apoio e o joelho pode ceder. |
 | Toda tentativa terminava do mesmo jeito | Quatro estratégias de equilíbrio com variação contínua. A física decide a posição final. |
 | Cada tiro parecia sempre igual | O ponto e o ângulo do tiro geram empurrão, giro e perda de força. Os passos e a queda são consequência. Não há sorteio de animação. |
-| Dois tiros na cabeça para derrubar | O tiro que atravessa a cabeça tira toda a vida. O raspão atordoa. A regra depende só do ponto, sem sorteio de dano. |
+| Dois tiros na cabeça para derrubar | O trecho da trajetória dentro da cabeça do NPC distingue o acerto direto do raspão. O ângulo de entrada, sozinho, não determina o dano nem o tempo em pé. |
 | O jogo ficava lento em vídeo integrado | O descarte de pixels ficou só nos materiais com partes vazadas (`CUTOUT`). As peças criadas com `batch` têm uma cópia única para a sombra, na camada 1, que a câmera e os tiros ignoram. |
 | O personagem ferido ficava imóvel no chão | Se tiver vida, respira, tenta se apoiar e recolhe a perna. Novos impactos retomam a física a partir da pose atual. |
 | O personagem da direita tremia após morrer | Referências articulares coerentes e repouso conjunto dos segmentos apoiados. |
@@ -48,6 +48,7 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 | `src/solver.js` | Cálculo das juntas e dos contatos. Mesmo resultado do cannon-es, número a número, com menos trabalho repetido |
 | `src/people.js`, `src/balance.js` | Corpo com 16 segmentos, gestos, apoio dos pés e escolha da resposta |
 | `src/portrait.js`, `assets/faces.jpg` | Perfis de cabeça, cabelo, orelhas e mapeamento dos quatro rostos. A malha é montada durante o carregamento. |
+| `src/headVolume.js` | Medição do trecho dentro da malha do rosto. Reutiliza um índice espacial por perfil de NPC. |
 | `src/stagger.js` | Leitura do ponto do tiro, efeito de cada ponto e equilíbrio com passos enquanto o NPC está em pé |
 | `src/muscle.js` | Força muscular das juntas durante a queda e repouso do corpo sem vida |
 | `src/ground.js` | Captura da posição de queda, respiração e tentativas de apoio do ferido |
@@ -87,6 +88,12 @@ A imagem trava quando a placa de vídeo recebe um programa, uma forma ou uma tex
 
 Em um notebook com Intel Iris Xe e o processador limitado a um terço, a luta passou de cerca de 45 para 58 quadros por segundo, e de 33 para 56 logo depois de um tiro. O limite passou a ser a placa de vídeo, controlada pela resolução automática.
 
+### Acertos laterais
+
+O primeiro contato continua sendo o da malha visível. Para a cabeça do NPC, `read` mede a distância entre a primeira e a última interseção da linha com a superfície do rosto, sem cabelo, orelhas ou acessórios. Os blocos de triângulos são preparados no carregamento e consultados apenas ao avaliar um contato. O limite de 8 cm em `stagger.js` é um ajuste de jogabilidade para as proporções atuais. Na escopeta, só o projétil central pode zerar a vida por essa regra. Os demais acumulam dano normalmente. A medição não faz o projétil atravessar o alvo.
+
+Em `foresee`, a distância ao centro controla o desequilíbrio. A direção do tiro orienta o impulso e limita o tempo dos passos em acertos laterais fatais na cabeça. Na patrulha do Treino, `runSpeed` é a velocidade desejada e `rush` acompanha a velocidade efetiva. O alerta pode mudar o destino sem deslocar a cabeça antes da corrida.
+
 ### Caminho de um impacto
 
 1. `shoot` avisa os NPCs de um disparo. `updateProjectiles` testa o segmento percorrido a cada passo com `hitTest`. A escopeta pode gerar vários contatos no mesmo disparo.
@@ -105,6 +112,7 @@ Use Node.js 20 ou superior e npm. O servidor de desenvolvimento usa Python 3. Na
 | `node tests/joints.cjs` | Joelhos, limites de rotação, chapéu, direção e passagem para a queda |
 | `node tests/reactions.cjs` | Regiões, armas, variedade, repouso, feridos, patrulha, barreiras, desarmamento e botas ao agachar |
 | `node tests/falls.cjs` | Tendência de queda por ponto do tiro, tempo em pé, passos, tiros seguidos e reinício |
+| `node tests/falls.cjs lateral` | Contatos de perfil nos dois sentidos, raspões, eixos da cabeça, impulso do tórax e primeiro alerta dos Armados |
 | `node tests/camera.cjs` | Câmera fora de paredes e obstáculos, mira estável ao aproximar, botas sem deslizar e desvio dos personagens |
 | `node tests/yard.cjs` | Pátio: caminhos até as entradas, câmera, barreiras, altura agachado, botas ao correr e volta ao galpão sem sobras |
 | `node tests/attack.cjs` | Ataque: entradas, abrigos, tiros, limite de quatro, desarme e pistola, equilíbrio encostado em caixas, vida, queda do jogador, Treino sem tiros e volta ao galpão sem sobras |

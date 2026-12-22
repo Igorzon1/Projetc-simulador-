@@ -2,6 +2,7 @@
 // back, nose relief, bridge width and the corresponding line of the atlas.
 // More rings at the eyelids, nostrils and lips, fewer under the hat.
 import { PI, loft, mat, group } from './engine.js'
+import { headVolume } from './headVolume.js'
 
 // prettier-ignore
 const profile = [
@@ -56,7 +57,8 @@ export function portrait(parent, id, hair) {
   }
   const [cx, cy, jaw, nose] = panel[id]
   const coords = []
-  const skull = loft(root, atlas, profile, 64, 1, (_, a, i) => {
+  const sides = 64
+  const skull = loft(root, atlas, profile, sides, 1, (_, a, i) => {
     const [y, width, front, back, bridge, radius, line] = profile[i]
     const facing = -Math.cos(a)
     const side = Math.sin(a)
@@ -86,6 +88,7 @@ export function portrait(parent, id, hair) {
     return [x / 1000, v / 1000, z / 1000]
   })
   mapPanel(skull.geometry, coords)
+  if (!player) parent.headVolume = headVolume(id, skull.geometry, sides)
   if (!player)
     for (const sign of [-1, 1]) {
       const uv = []
