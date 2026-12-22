@@ -3,6 +3,8 @@ import { longGun } from './longGun.js'
 import { balance } from './balance.js'
 import { captureGround, moveGround } from './ground.js'
 import { weapons } from './arsenal.js'
+import { read, decisive, foresee, jolt } from './stagger.js'
+import { addMuscle, tense, relax, weaken, pull } from './muscle.js'
 import { takeDamage, headwear, prepareWardrobe, resetActor, animateActor, wound } from './people.js'
 import * as C from 'cannon-es'
 import {
@@ -89,6 +91,7 @@ function hinge(a, b, point, axis, angle, twist = 0.2) {
     B.vectorToWorldFrame(refB, link.twistEquation.axisB)
   }
   sim.addConstraint(link)
+  return link
 }
 // One flexion axis with a unilateral angular stop. The two reference
 // vectors line up halfway through the allowed arc, not at the rest pose.
@@ -124,6 +127,7 @@ function flex(a, b, point, rot, knee) {
     B.vectorToWorldFrame(other, stop.axisB)
   }
   sim.addConstraint(link)
+  return link
 }
 function register(o) {
   let { g, w, h, d, mass, cylinder, target } = o
@@ -258,9 +262,10 @@ function dummy(x, z, turn, id) {
     box(g, steel, 0, 0.055, 0.107, 0.091, 0.045, 0.022, 0.009)
   })
   const up = v(0, 1, 0)
-  hinge(torso, head, pos(0, 1.55, 0.013), up, 0.71, 0.81)
-  hinge(torso, middle, pos(0, 1.16), up, 0.44, 0.38)
-  hinge(middle, hip, pos(0, 0.993), up, 0.39, 0.41)
+  const flesh = (link, parent, child, kind, side) => addMuscle(target, link, parent, child, kind, side)
+  flesh(hinge(torso, head, pos(0, 1.55, 0.013), up, 0.71, 0.81), torso, head, 'neck')
+  flesh(hinge(torso, middle, pos(0, 1.16), up, 0.44, 0.38), torso, middle, 'trunk')
+  flesh(hinge(middle, hip, pos(0, 0.993), up, 0.39, 0.41), middle, hip, 'trunk')
   for (let s of [-1, 1]) {
     const footZ = s * 0.064 * (id === 2 ? -1 : 1)
     const thigh = segment(
@@ -322,9 +327,15 @@ function dummy(x, z, turn, id) {
       box(g, orange, 0, 0.008, 0.082, 0.125, 0.05, 0.095, 0.022)
       box(g, steel, 0, -0.029, 0.133, 0.094, 0.016, 0.008, 0.003)
     })
-    hinge(hip, thigh, pos(s * 0.105, 0.86), up, 1.21, 0.41)
-    flex(thigh, shin, pos(s * 0.17, 0.48, 0.066 + footZ * 0.54), rot, true)
-    hinge(shin, foot, pos(s * 0.217, 0.121, footZ), up, 0.52, 0.3)
+    flesh(hinge(hip, thigh, pos(s * 0.105, 0.86), up, 1.21, 0.41), hip, thigh, 'hip', s)
+    flesh(
+      flex(thigh, shin, pos(s * 0.17, 0.48, 0.066 + footZ * 0.54), rot, true),
+      thigh,
+      shin,
+      'knee',
+      s,
+    )
+    flesh(hinge(shin, foot, pos(s * 0.217, 0.121, footZ), up, 0.52, 0.3), shin, foot, 'ankle', s)
     const upper = segment(
       'Braço',
       s * 0.264,
@@ -379,8 +390,16 @@ function dummy(x, z, turn, id) {
       -s * 0.19,
       -0.31,
     )
-    hinge(torso, upper, pos(s * 0.226, 1.436), v(s, 0, 0).applyQuaternion(rot), 1.91, 1.03)
-    flex(upper, lower, pos(s * 0.294, 1.14, 0.026), rot, false)
+    const socket = hinge(
+      torso,
+      upper,
+      pos(s * 0.226, 1.436),
+      v(s, 0, 0).applyQuaternion(rot),
+      1.91,
+      1.03,
+    )
+    flesh(socket, torso, upper, 'shoulder', s)
+    flesh(flex(upper, lower, pos(s * 0.294, 1.14, 0.026), rot, false), upper, lower, 'elbow', s)
     hinge(lower, palm, pos(s * 0.32, 0.89, 0.121), up, 0.57, 0.39)
   }
   target.origin = v(x, 0, z)
@@ -553,6 +572,8 @@ export function resetPhysics(human = false, armed = false) {
     t.origin.copy(t.spawn)
     t.rot.copy(t.bindRot)
     t.inv.copy(t.bindInv)
+    relax(t)
+    t.tip = t.landed = 0
     resetActor(t, human || armed)
     const weapon = t.weapon
     if (weapon.loose) sim.removeBody(weapon.body)
@@ -597,9 +618,12 @@ export function resetPhysics(human = false, armed = false) {
 export function updateActors(dt) {
   for (const a of targets) {
     if (!a.human) continue
+    a.gravity = Math.abs(sim.gravity.y)
     if (a.ground && a.hp > 0 && dt > 0) moveGround(a, dt)
-    else if (!a.fallen) animateActor(a, dt)
-    else continue
+    else if (!a.fallen) {
+      animateActor(a, dt)
+      if (a.sway?.over) topple(a)
+    } else continue
     for (const o of a.parts) sync(o)
     sim.broadphase.dirty = true
   }
@@ -624,7 +648,23 @@ function activate(a) {
     }
   }
 }
+// Still alive, but the last step didn't reach far enough.
+function topple(a) {
+  const { side, speed, weak } = a.sway
+  a.fallen = true
+  a.collapse = {
+    duration: 0,
+    knee: 0,
+    side,
+    plan: { ...a.sway, brace: 1, fade: 0.9, tone: { ...a.sway.tone, armL: 0.7, armR: 0.7 }, weak },
+    impulses: [],
+    direction: v(speed.x, 0, speed.z).applyQuaternion(a.rot).normalize(),
+    factor: 0.4,
+  }
+}
 function supportGround(a) {
+  relax(a)
+  a.tip = 0
   captureGround(a, sim.constraints)
   for (const { body: b } of a.parts) {
     b.type = C.Body.STATIC
@@ -634,17 +674,20 @@ function supportGround(a) {
   sim.broadphase.dirty = true
 }
 function release(a) {
-  const { knee, impulses, direction, factor } = a.collapse
+  const { knee, impulses, direction, factor, plan } = a.collapse
   if (knee || factor >= 0.65 || impulses.length > 1) loseHat(a, direction, factor)
-  a.collapse = null
+  const stepped = !!a.sway
+  a.collapse = a.sway = null
   activate(a)
+  tense(a, plan)
   const chest = a.parts[1].body
   const pelvis = a.parts[3].body
   const response = a.reaction
   // Preserve some of the incoming stride when the feet lose purchase.
   const drift = cv(response.motion.clone().applyQuaternion(a.rot)).scale(0.38)
   drift.y = 0
-  for (const { body } of a.parts) body.velocity.vadd(drift, body.velocity)
+  // A stagger already carries its own speed.
+  if (!stepped) for (const { body } of a.parts) body.velocity.vadd(drift, body.velocity)
   if (knee) {
     // The torso continues across the yielding leg as support shifts.
     const unbalance = pelvis.vectorToWorldFrame(V(response.side, 0, (response.forward - 0.8) * 1.45))
@@ -652,7 +695,7 @@ function release(a) {
     pelvis.applyImpulse(unbalance.scale(3.2))
   }
   for (const { body, local, impulse } of impulses) {
-    body.applyImpulse(impulse, body.vectorToWorldFrame(local))
+    body.applyImpulse(impulse.scale(plan.punch), body.vectorToWorldFrame(local))
     limitSpin(body)
   }
 }
@@ -685,8 +728,9 @@ export function stepPhysics(dt) {
     animateActor(a, dt)
     for (const o of a.parts) sync(o)
     sim.broadphase.dirty = true
-    if (a.since >= a.collapse.duration) release(a)
+    if (a.since >= a.collapse.duration || a.sway?.over) release(a)
   }
+  for (const a of targets) pull(a, dt)
   sim.step(dt)
   // Sleep a grounded, quiet articulated body as a unit. Per-bone sleep
   // alone can pin a limb while its neighbours still correct the joint.
@@ -781,10 +825,12 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
   const leg = ['Coxa', 'Perna', 'Pé'].includes(o.name)
   const impulse = target ? Math.min(o.mass * (leg ? 2.45 : 3.35), leg ? 12 : 24) : o.cylinder ? 23 : 8
   const first = target && !target.fallen
+  const shot = target?.human ? read(o, hit, direction) : null,
+    fatal = !!shot && decisive(o, shot, gun, central)
   if (first && target.human) {
     target.alert = 8
     const load = gun.legLoad * (central ? 1 : 0.5)
-    wound(target, o, hit, direction, damage, factor, load)
+    wound(target, o, hit, direction, damage, factor, load, shot, fatal)
     if (o.rigIndex === 0) loseHat(target, direction, factor)
     if (target.collapse || target.kind === 'arm') dropWeapon(target, direction, factor, false)
     if (!target.collapse) return false
@@ -796,8 +842,8 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
   } else if (target?.human && target.hp > 0) {
     // A downed NPC may still have health. Each pellet transfers damage
     // once, without restarting the collapse or standing the actor up.
-    takeDamage(target, o, damage)
-    target.floorTime = 0
+    takeDamage(target, o, damage, fatal)
+    target.floorTime = target.landed = 0
     if (target.ground) {
       target.ground = null
       activate(target)
@@ -807,6 +853,15 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
     // Keep the hit in bone coordinates while the last support step plays.
     // Pellets in a single volley share that step and each transfer momentum.
     const fall = target.collapse
+    if (target.sway) {
+      if (first) return true
+      const plan = foresee(target, o, shot, direction, factor, true)
+      jolt(target, plan, direction, factor, leg ? (o.rigIndex < 10 ? -1 : 1) : 0)
+      if (!fatal) return false
+      // The next one through the head switches everything off.
+      Object.assign(fall.plan, plan, { tone: plan.hold ? {} : plan.tone, punch: 0.8 })
+      fall.duration = target.since
+    }
     if (o.name === 'Pé' && (o.rigIndex < 10 ? -1 : 1) === fall.knee) target.foot = fall.knee
     const impulseScale = (fall.knee ? 0.43 : 1.12) * factor
     fall.impulses.push({
@@ -888,6 +943,7 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
     }
   }
   if (target) {
+    if (target.tension) weaken(target, o, fatal)
     for (const part of target.parts) part.body.wakeUp()
     target.quiet = target.supported = 0
   } else b.wakeUp()
@@ -953,6 +1009,16 @@ export function resolvePlayerCollision(pos, radius = 0.35) {
       } else {
         pushOutBox(pos, p.x, p.z, prop.w * 0.5, prop.d * 0.5, radius)
       }
+    }
+    // The player has a visible body now and walks around anyone standing.
+    for (const a of targets) {
+      if (a.fallen) continue
+      const p = a.parts[3].g.position,
+        r = radius + 0.24,
+        d = Math.hypot(pos.x - p.x, pos.z - p.z)
+      if (d >= r || d < 1e-4) continue
+      pos.x = p.x + ((pos.x - p.x) / d) * r
+      pos.z = p.z + ((pos.z - p.z) / d) * r
     }
     pos.x = clamp(pos.x, PLAYER_BOUNDS.minX, PLAYER_BOUNDS.maxX)
     pos.z = clamp(pos.z, PLAYER_BOUNDS.minZ, PLAYER_BOUNDS.maxZ)

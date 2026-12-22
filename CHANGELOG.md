@@ -2,6 +2,45 @@
 
 O código importado para este repositório começa na versão 6. As entradas anteriores resumem a evolução do jogo antes da importação.
 
+## v7 (em desenvolvimento) · Câmera livre e quedas pelo ponto do tiro
+
+### Menu
+
+- O jogo abre em uma tela inicial, com o Galpão 07 em movimento ao fundo. **Treino** reúne Manequins, NPCs e Armados. **Ataque** aparece como "Em breve" e ainda não pode ser jogado.
+- **Esc** ou o botão **Menu** param a cena e abrem o menu de pausa, com Continuar, Reiniciar, Ajustes, Como jogar e Menu inicial. **Espaço** continua pausando sem menu, com câmera livre e avanço por passo.
+- A barra do topo ficou só com Câmera, Ajustes, Reiniciar e Menu. A troca de modo, o som, a tela cheia e a ajuda passaram para o menu. As teclas continuam as mesmas.
+- O painel **Física** passou a se chamar **Ajustes**.
+- O teste do navegador percorre o menu no computador, sem captura do mouse e no celular simulado.
+
+### Câmera e personagem do jogador
+
+- O mouse gira a câmera em volta do personagem sem precisar segurar um botão. O botão **Jogar** captura o mouse e **Esc** solta, abrindo o menu. Se o navegador não permitir a captura, o movimento comum do mouse gira a câmera.
+- O personagem do jogador aparece de corpo inteiro, com rosto, pernas e passos que acompanham a distância percorrida. Parado, ele não vira quando a câmera gira.
+- A arma fica abaixada durante a caminhada. Segurar o botão direito levanta a arma e aproxima a câmera do ombro. Atirar sem mirar também levanta a arma antes do disparo.
+- A câmera se aproxima quando há parede, pilar, estante, caixa ou barreira atrás do personagem. A mira continua no mesmo ponto.
+- O jogador contorna os personagens em pé. A roda do mouse muda a distância da câmera. O painel de física ganhou o ajuste de sensibilidade.
+- Ao olhar para baixo ou para cima, o pescoço continua preso na gola e só a parte de cima acompanha a cabeça.
+- Novo teste `tests/camera.cjs`. O teste do navegador passou a mirar girando a câmera.
+
+### Quedas dos NPCs
+
+- O ponto e o ângulo do tiro decidem a reação. A testa derruba para trás na hora, a nuca derruba para a frente sem proteção dos braços, o lado da cabeça faz cambalear, o ombro gira o tronco, a barriga dobra o corpo e o quadril cede para o lado ferido.
+- Um tiro que atravessa a cabeça tira toda a vida, com qualquer arma de projétil único. Na escopeta, isso vale para o projétil central. O tiro de raspão causa o dano normal e atordoa.
+- Os passos do cambaleio surgem da tentativa de manter o peso sobre os pés. Alguns NPCs não dão nenhum passo, outros dão vários. Resistência, rigidez e postura mudam a cada reinício.
+- Durante a queda, a força dos músculos some aos poucos e por partes. O corpo pode despencar, tombar rígido, ajoelhar ou se encolher.
+- Tiros durante o cambaleio somam empurrão e tiram força sem cortar a reação. Um tiro central na cabeça encerra a reação.
+- Um NPC muito ferido pode perder o equilíbrio e cair com vida.
+- Os manequins e o recuo do pé continuam como na v6.
+- Novo teste `tests/falls.cjs`, que repete cada ponto e confere direção, tempo em pé e variedade.
+
+### Desempenho
+
+- A placa de vídeo deixou de pintar o que fica escondido atrás de outros objetos. Só as placas e marcações pintadas, que têm partes vazadas, ainda usam o descarte de pixels.
+- A sombra desenha cada peça uma única vez, sem repetir por material. A imagem continua a mesma.
+- A resolução automática age antes de o jogo travar, em passos pequenos, e volta quando há folga. Se reduzir a nitidez não ajuda, ela desfaz o passo. Na pausa, a imagem fica com a nitidez total.
+- O painel de ajustes ganhou a **Qualidade da imagem**, com Automática, Alta, Média e Baixa.
+- Novo teste `tests/quality.cjs`, com computadores simulados de várias velocidades.
+
 ## v6 · Variedade de quedas, patrulha e mobilidade
 
 - No celular/toque, o disparo direto ao tocar na cena foi removido. A mira permanece fixa no centro da tela e foi adicionado um botão dedicado **ATIRAR** à direita (toque único para pistola/escopeta e segurar para rajada automática com a carabina). Arrastar na tela continua girando a câmera.

@@ -1,4 +1,4 @@
-require('./seed.cjs')
+const restart = require('./seed.cjs')
 // Use the real hangar, including the cardboard box behind the right NPC.
 const assert = require('node:assert/strict')
 const { buildSync } = require('esbuild')
@@ -36,6 +36,7 @@ const {
 } = mod.exports
 makeHangar()
 initPhysics()
+restart()
 function tick(n) {
   for (let j = 0; j < n; j++) {
     updateActors(1 / 120)
@@ -71,7 +72,7 @@ for (const a of targets) {
   for (const side of [-1, 1]) {
     for (const i of [0, 1, 2, 3]) {
       resetPhysics(true)
-      hit(a, i, 0, side * 0.05)
+      hit(a, i, 0, side * (i ? 0.05 : 0.095))
       for (let j = 0; j < 100; j++) updateActors(1 / 120)
       const hand = a.parts[side < 0 ? 9 : 15].g.position
       const at = a.parts[i].g.position
@@ -84,14 +85,15 @@ for (const a of targets) {
     resetPhysics(true)
     hit(a, side < 0 ? 7 : 13)
     for (let j = 0; j < 96; j++) updateActors(1 / 120)
-    assert(a.parts[side < 0 ? 15 : 9].center.x * side > 0.14)
+    // The character may have taken a step, so measure from the chest.
+    assert((a.parts[side < 0 ? 15 : 9].center.x - a.parts[1].center.x) * side > 0.14)
   }
 }
 const a = targets[0]
 resetPhysics(true)
 hit(a, 2)
 tick(90)
-hit(a, 0, 0, -0.04)
+hit(a, 0, 0, -0.095)
 tick(80)
 assert(a.parts[9].g.position.distanceTo(a.parts[0].g.position) < 0.165)
 console.log('OK — proteção de cabeça, tórax, abdômen, quadril e braços nos três NPCs e troca de região')
@@ -262,7 +264,7 @@ for (const [human, part] of [
     seen.add(a.reaction.index)
     tick(54)
     poses.push([0, 1, 9, 15].map((j) => a.parts[j].g.position.clone()))
-    tick(224)
+    tick(part === 1 ? 340 : 224)
     assert(a.parts[1].g.position.y < 0.61)
     assert(a.parts.every((o) => Number.isFinite(o.g.position.x)))
   }

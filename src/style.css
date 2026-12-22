@@ -32,7 +32,34 @@ body {
   touch-action: none;
 }
 #game {
+  cursor: pointer;
+}
+.steering #game {
   cursor: none;
+}
+#capture {
+  position: fixed;
+  left: 50%;
+  bottom: calc(4.35vh + 62px);
+  translate: -50% 0;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: #101518c9;
+  color: #fff;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#capture kbd {
+  margin-left: 10px;
+}
+.steering #capture {
+  display: none;
+}
+@media (pointer: coarse) {
+  #capture {
+    display: none;
+  }
 }
 #loading {
   z-index: 40;
@@ -199,12 +226,6 @@ nav button:not(.action) svg {
 .action:hover,
 .speeds button:hover {
   background: #465055;
-}
-.split {
-  width: 1px;
-  height: 25px;
-  background: var(--line);
-  margin: 0 8px 0 5px;
 }
 #mute,
 #sound[aria-pressed='false'] #waves {
@@ -536,6 +557,47 @@ input:checked {
 input:checked:after {
   transform: translateX(16px);
 }
+.choice {
+  display: flex;
+  border: 0;
+  padding: 0;
+  margin: 17px 0 9px;
+  min-width: 0;
+}
+.choice legend {
+  padding: 0;
+  margin-bottom: 9px;
+  font-size: 16px;
+}
+.choice label {
+  flex: 1 1 auto;
+  cursor: pointer;
+}
+.choice input {
+  position: absolute;
+  opacity: 0;
+}
+.choice span {
+  display: block;
+  padding: 9px 4px;
+  text-align: center;
+  font-size: 14px;
+  background: #343c42;
+}
+.choice label:first-of-type span {
+  border-radius: 6px 0 0 6px;
+}
+.choice label:last-of-type span {
+  border-radius: 0 6px 6px 0;
+}
+.choice input:checked + span {
+  background: #e96e21;
+  color: #fff;
+}
+.choice input:focus-visible + span {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
 .plain {
   color: #ffc19b;
   font-size: 14px;
@@ -680,7 +742,6 @@ input:checked:after {
     gap: 8px;
   }
   .location,
-  .split,
   .action span,
   .keys {
     display: none;
@@ -826,33 +887,6 @@ input:checked:after {
     top: calc(3.7vh + 108px);
   }
 }
-#modes {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  align-items: center;
-  padding: 4px;
-  gap: 2px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  backdrop-filter: blur(9px);
-  pointer-events: auto;
-}
-#modes button {
-  padding: 0 14px;
-  gap: 7px;
-  height: 34px;
-  font-size: 14px;
-  border-radius: 6px;
-  color: #eee;
-}
-#modes button svg {
-  width: 17px;
-  height: 17px;
-}
-#modes [aria-pressed='true'],
 #camera[aria-pressed='true'] {
   background: var(--accent);
   color: #13181d;
@@ -965,14 +999,8 @@ input:checked:after {
   nav {
     gap: 4px;
   }
-  .split {
-    margin: 0 4px;
-  }
   .action {
     padding: 0 11px;
-  }
-  #modes {
-    left: 42%;
   }
 }
 @media (max-width: 1100px) {
@@ -981,8 +1009,7 @@ input:checked:after {
   }
 }
 @media (max-width: 995px) {
-  .action span,
-  .split {
+  .action span {
     display: none;
   }
   nav button,
@@ -994,30 +1021,8 @@ input:checked:after {
     padding: 0;
     margin: 0;
   }
-  #modes button {
-    padding: 0 10px;
-    height: 30px;
-    font-size: 13px;
-  }
 }
 @media (max-width: 740px) {
-  #modes {
-    left: 0;
-    translate: 0;
-    top: calc(100% + 11px);
-    padding: 3px;
-    border-radius: 8px;
-  }
-  #modes button {
-    padding: 0 9px;
-    gap: 5px;
-    height: 27px;
-    font-size: 12px;
-  }
-  #modes button svg {
-    height: 14px;
-    width: 14px;
-  }
   nav button,
   nav .action,
   #camera {
@@ -1112,28 +1117,7 @@ input:checked:after {
   }
 }
 
-/* Make room for all three modes, including compact landscape displays. */
-@media (min-width: 1200px) and (max-width: 1520px) {
-  #modes {
-    left: 44%;
-  }
-}
-@media (min-width: 996px) and (max-width: 1199px) {
-  #modes {
-    left: 39%;
-  }
-  #modes button {
-    padding: 0 10px;
-  }
-}
 @media (min-width: 741px) and (max-width: 849px) {
-  #modes button {
-    padding: 0 8px;
-    gap: 4px;
-  }
-  #modes {
-    left: 42%;
-  }
   nav {
     gap: 2px;
   }
@@ -1142,13 +1126,6 @@ input:checked:after {
   }
 }
 @media (max-width: 740px) {
-  #modes {
-    left: 50%;
-    translate: -50% 0;
-  }
-  #modes button {
-    height: 30px;
-  }
   #feedback {
     top: calc(3.7vh + 92px);
   }
@@ -1163,14 +1140,6 @@ input:checked:after {
   }
 }
 @media (max-width: 740px) and (max-height: 505px) {
-  #modes {
-    left: 0;
-    translate: 0;
-    top: calc(100% + 6px);
-  }
-  #modes button {
-    height: 26px;
-  }
   #feedback {
     top: calc(3.7vh + 45px);
   }
@@ -1183,5 +1152,269 @@ input:checked:after {
 @media (max-width: 740px) and (min-height: 506px) {
   #feedback[style*='opacity: 1'] + #toast {
     top: calc(3.7vh + 148px);
+  }
+}
+/* Title screen and pause menu */
+.inMenu :is(header, footer, .touchpad, #health, #aim, #feedback, #toast, #capture, #paused) {
+  visibility: hidden;
+}
+#menu {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  padding: calc(6vh + env(safe-area-inset-top)) var(--pad) calc(4.5vh + env(safe-area-inset-bottom));
+  background: linear-gradient(90deg, #0a0f12eb, #0a0f12b8 48%, #0a0f1226 84%);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+#menu.pause {
+  background: #0a0f12c4;
+  backdrop-filter: blur(5px);
+}
+#menu[hidden],
+#menu [hidden],
+#menu.title [data-in='pause'],
+#menu.pause [data-in='title'],
+#menu.title #menuTitle {
+  display: none;
+}
+#menu .brand {
+  font-size: clamp(44px, 8vh, 78px);
+}
+#menu.pause .brand {
+  font-size: 34px;
+}
+#menu.pause #menuBody {
+  margin-top: 34px;
+}
+#menuTitle {
+  font: 700 46px/1 Cond;
+  margin: 26px 0 0;
+}
+#menuBody {
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(20px, 3vw, 44px);
+  margin: 13vh 0 auto;
+  padding-bottom: 26px;
+}
+#menuList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(290px, 100%);
+}
+#menuList button {
+  justify-content: space-between;
+  height: 54px;
+  padding: 0 18px;
+  background: #151b1fcc;
+  border-left: 4px solid transparent;
+  border-radius: 4px 8px 8px 4px;
+  font: italic 800 26px/1 Cond;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+#menuList button:hover,
+#menuList button:focus-visible {
+  background: #2a3338;
+}
+#menuList button[aria-pressed='true'],
+#menu.pause #resume {
+  border-color: var(--accent);
+  background: #333c41;
+}
+#menuList small {
+  font: 700 12px Barlow;
+  text-transform: none;
+  color: #ffc19b;
+}
+#place {
+  width: min(440px, 100%);
+  padding: 22px 24px 24px;
+  background: #151b1fcc;
+  border-radius: 12px;
+}
+#place h3 {
+  font: 700 34px/1 Cond;
+  margin: 0;
+}
+#place p {
+  font-size: 15px;
+  margin: 10px 0 18px;
+}
+#place #modeText {
+  min-height: 22px;
+  margin: 12px 0 0;
+}
+#modes {
+  display: flex;
+  gap: 2px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+#modes button {
+  flex: 1 1 auto;
+  gap: 7px;
+  padding: 0 10px;
+  border-radius: 0;
+  background: #343c42;
+}
+#modes button svg {
+  width: 17px;
+  height: 17px;
+}
+#modes button:focus-visible {
+  outline-offset: -3px;
+}
+#modes button[aria-pressed='true'] {
+  background: var(--accent);
+  color: #13181d;
+}
+#modes button[aria-pressed='true']:focus-visible {
+  outline-color: #13181d;
+}
+#play {
+  width: 100%;
+  height: 54px;
+  margin-top: 20px;
+  background: var(--accent);
+  color: #13181d;
+  font: italic 800 25px/1 Cond;
+  text-transform: uppercase;
+}
+#play:hover {
+  background: #ff9b5c;
+}
+#play:focus-visible {
+  outline-color: #fff;
+}
+#menuTools {
+  display: flex;
+  gap: 8px;
+}
+#menuTools button {
+  background: #151b1fcc;
+}
+@media (max-width: 740px) and (min-height: 506px) {
+  #menu.title {
+    background: linear-gradient(#0a0f12d9, #0a0f1273 34%, #0a0f12e6 78%);
+  }
+  #menuBody,
+  #menu.pause #menuBody {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    margin-top: 28px;
+  }
+  #menuList,
+  #place {
+    width: 100%;
+  }
+  #place {
+    padding: 18px;
+  }
+  #modes button {
+    font-size: 14px;
+    padding: 0 6px;
+  }
+}
+@media (max-height: 505px) {
+  #menu {
+    padding-top: 14px;
+    padding-bottom: 12px;
+  }
+  #menu .brand,
+  #menu.pause .brand {
+    font-size: 30px;
+  }
+  #menuTitle {
+    font-size: 26px;
+    margin-top: 10px;
+  }
+  #menuBody,
+  #menu.pause #menuBody {
+    gap: 14px;
+    margin-top: 16px;
+    padding-bottom: 12px;
+  }
+  #menuList {
+    gap: 5px;
+    width: 220px;
+  }
+  #menuList button {
+    height: 40px;
+    font-size: 20px;
+  }
+  #place {
+    padding: 14px 16px;
+    flex: 1;
+    max-width: 440px;
+  }
+  #place h3 {
+    font-size: 25px;
+  }
+  #place p {
+    font-size: 13px;
+    margin: 6px 0 10px;
+  }
+  #modes button {
+    font-size: 13px;
+    padding: 0 6px;
+  }
+  #place #modeText {
+    margin-top: 7px;
+  }
+  #play {
+    height: 40px;
+    margin-top: 10px;
+    font-size: 20px;
+  }
+}
+/* Short phones, upright: everything still fits without scrolling. */
+@media (max-width: 740px) and (min-height: 506px) and (max-height: 740px) {
+  #menu {
+    padding-top: 16px;
+    padding-bottom: 12px;
+  }
+  #menu .brand,
+  #menu.pause .brand {
+    font-size: 32px;
+  }
+  #menuTitle {
+    font-size: 30px;
+    margin-top: 12px;
+  }
+  #menuBody,
+  #menu.pause #menuBody {
+    gap: 10px;
+    margin-top: 14px;
+    padding-bottom: 10px;
+  }
+  #menuList {
+    gap: 5px;
+  }
+  #menuList button {
+    height: 42px;
+    font-size: 21px;
+  }
+  #place {
+    padding: 13px 15px;
+  }
+  #place h3 {
+    font-size: 25px;
+  }
+  #place p {
+    font-size: 14px;
+    margin: 5px 0 10px;
+  }
+  #place #modeText {
+    margin-top: 8px;
+  }
+  #play {
+    height: 44px;
+    margin-top: 10px;
   }
 }

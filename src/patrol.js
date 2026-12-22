@@ -164,7 +164,7 @@ function gait(a, p, dt) {
 export function patrolStep(a, dt) {
   const p = a.patrol
   p.delay = Math.max(0, p.delay - dt)
-  const recent = a.since < (a.leg ? 2.48 : 1.16)
+  const recent = a.sway || a.since < (a.leg ? 2.48 : 1.16)
   if (recent) {
     p.recovering = true
     p.duck *= Math.exp(-dt * 5)

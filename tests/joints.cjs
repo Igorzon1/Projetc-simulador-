@@ -82,8 +82,15 @@ for (const i of [0, 1, 5, 10, 14]) {
   resetPhysics(true)
   const a = targets[0],
     o = a.parts[i],
-    strike = () => applyHit({ obj: o, point: o.g.position.clone() }, v(0, -0.11, -1).normalize(), 1, 36)
-  strike()
+    // A pistol round through the middle of the head is fatal, so graze it.
+    strike = (aside = 0) =>
+      applyHit(
+        { obj: o, point: o.g.position.clone().add(v(aside, 0, 0).applyQuaternion(a.rot)) },
+        v(0, -0.11, -1).normalize(),
+        1,
+        36,
+      )
+  strike(i ? 0 : 0.095)
   assert(a.hp > 0 && a.hp < 100 && !a.fallen)
   for (let j = 0; j < 110; j++) {
     updateActors(1 / 120)
@@ -98,7 +105,11 @@ for (const i of [0, 1, 5, 10, 14]) {
   for (let j = 0; j < 5 && a.hp > 0; j++) strike()
   assert.equal(a.hp, 0)
   assert(a.fallen)
-  for (let j = 0; j < 250; j++) stepPhysics(1 / 120)
+  // On their feet the balance runs in updateActors.
+  for (let j = 0; j < 420; j++) {
+    updateActors(1 / 120)
+    stepPhysics(1 / 120)
+  }
   assert(a.parts[1].g.position.y < 0.82)
 }
 console.log('NPCs — cinco sequências com ferimentos e transição para queda')
@@ -144,7 +155,6 @@ console.log('Reação nos quatro sentidos para os três NPCs')
 // Follow the same two-hit setup as in the comparison clip. Confirm a
 // distinct support phase on either knee, a continuous handoff, and a fall.
 for (const i of [5, 11, 1]) {
-  resetPhysics(true)
   function fire(index) {
     const obj = center.parts[index]
     applyHit(
@@ -158,17 +168,27 @@ for (const i of [5, 11, 1]) {
     updateActors(1 / 120)
     stepPhysics(1 / 120)
   }
-  fire(1)
-  for (let j = 0; j < 159; j++) tick()
-  fire(1)
-  for (let j = 0; j < 130; j++) tick()
-  assert.equal(center.hp, 28)
+  // Two rounds in the chest now and then cost a weak character its footing.
+  // Start over then, as this check is about the third one.
+  let tries = 0
+  do {
+    assert(tries++ < 6)
+    resetPhysics(true)
+    fire(1)
+    for (let j = 0; j < 159; j++) tick()
+    assert(!center.fallen)
+    fire(1)
+    for (let j = 0; j < 130; j++) tick()
+    assert.equal(center.hp, 28)
+  } while (center.fallen)
   fire(i)
   assert.equal(center.hp, 0)
   assert.equal(center.collapse.knee, i === 5 ? -1 : i === 11 ? 1 : 0)
   const chest = center.parts[1].g.position
   let releaseFrame = -1
-  for (let frame = 0; frame < 228; frame++) {
+  // What strength is left slows the fall. Through the chest it drains while
+  // the character is still up.
+  for (let frame = 0; frame < 440; frame++) {
     const before = chest.clone()
     tick()
     if (releaseFrame < 0 && !center.collapse) releaseFrame = frame
@@ -179,7 +199,7 @@ for (const i of [5, 11, 1]) {
       assert(chest.y > 0.75)
     }
   }
-  assert(releaseFrame > 0 && (i === 1 ? releaseFrame < 30 : releaseFrame > 40))
+  assert(releaseFrame > 0 && (i === 1 ? releaseFrame > 30 && releaseFrame < 260 : releaseFrame > 40))
   assert(chest.y < 0.52)
 }
 console.log('Perda de apoio dos dois lados e transferência contínua para a queda')

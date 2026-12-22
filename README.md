@@ -1,6 +1,6 @@
 # IMPACTO • Galpão 07
 
-Simulador 3D em terceira pessoa para observar como a direção do impacto, a postura e o equilíbrio mudam a reação dos personagens. A versão 6 traz uma patrulha armada que procura abrigo sem atirar.
+Simulador 3D em terceira pessoa para observar como a direção do impacto, a postura e o equilíbrio mudam a reação dos personagens. A versão 7, em desenvolvimento, traz a câmera livre em terceira pessoa, com o personagem de corpo inteiro, e quedas que dependem do ponto exato do tiro.
 
 ![Três NPCs em patrulha no Galpão 07 com barreiras numeradas e controles de velocidade](docs/galpao-07.jpg)
 
@@ -10,9 +10,11 @@ Simulador 3D em terceira pessoa para observar como a direção do impacto, a pos
 
 Baixe [o HTML completo](https://raw.githubusercontent.com/Igorzon1/Projetc-simulador-/main/dist/index.html), salve como `index.html` e abra o arquivo em um navegador com WebGL 2 e aceleração gráfica. Se o navegador mostrar o código, use **Salvar como**. Também é possível baixar o ZIP do repositório, extraí-lo e abrir [dist/index.html](dist/index.html). O jogo funciona offline.
 
-| Modo | Experimente |
+O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. O modo **Ataque**, com inimigos que atiram, aparece como "Em breve" e ainda não pode ser jogado.
+
+| Modo do Treino | Experimente |
 | --- | --- |
-| **NPCs** | Repita um impacto no mesmo pé em 0,5×. Use **T** entre as tentativas e compare o apoio dos pés e o movimento dos braços. |
+| **NPCs** | Em 0,5×, compare um tiro no meio da testa com um no lado da cabeça. Use **T** entre as tentativas e repita o mesmo ponto para ver as variações. |
 | **Manequins** | Observe a resposta das articulações já no primeiro impacto. |
 | **Armados** | Dispare no piso. Os NPCs interrompem a patrulha, buscam abrigo e espiam por cima das barreiras. |
 
@@ -54,12 +56,14 @@ O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada compor
 
 | Comando | Resultado |
 | --- | --- |
-| Mouse e clique esquerdo | Apontar e disparar. Segure para uma rajada com a carabina. |
-| Botão direito parado | Aproximar a mira |
-| Arrastar com o botão direito ou usar as setas | Girar a câmera |
-| Roda do mouse | Ajustar o zoom |
+| Esc | Parar o jogo e abrir o menu. Com a simulação pausada em **Espaço**, só solta o mouse para usar os botões da tela. Mais um Esc abre o menu. |
+| Clique na cena com o mouse solto | Entregar o mouse à câmera |
+| Mover o mouse ou usar as setas | Girar a câmera em volta do personagem |
+| Clique esquerdo | Levantar a arma e disparar. Segure para uma rajada com a carabina. |
+| Segurar o botão direito | Levantar a arma e aproximar a câmera do ombro |
+| Roda do mouse | Afastar ou aproximar a câmera (zoom na câmera livre) |
 | C | Alternar entre câmera no ombro e câmera livre |
-| Home | Recentrar a visão no ombro |
+| Home | Voltar a câmera para trás do personagem |
 | W, A, S, D | Andar livremente pelo galpão (com colisão nas paredes e obstáculos) ou deslocar a câmera livre |
 | E, X | Subir e descer na câmera livre |
 | N | Alternar entre NPCs, Armados e Manequins, reiniciando o cenário |
@@ -70,10 +74,10 @@ O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada compor
 | . | Avançar um passo durante a pausa |
 | 1, 2, 3 | Escolher 0,1×, 0,5× ou 1× |
 | T | Repor alvos, vida, objetos e munição |
-| P ou H | Ajustar a física ou consultar a ajuda |
+| P ou H | Abrir os **Ajustes** para mudar a física, a sensibilidade da câmera e a qualidade da imagem ou consultar a ajuda |
 | M ou F | Alternar som ou tela cheia, quando disponível |
 
-No celular, arraste na cena para girar a câmera e a mira fixa no centro da tela. Toque no botão **ATIRAR** à direita para disparar (segure com a carabina para rajada automática). Toque na arma para trocar. Use o controle circular para andar livremente pelo galpão, o ícone de câmera para mudar de visão e os demais botões à direita para mirar e recarregar.
+No celular, o botão de menu fica no canto de cima. Arraste na cena para girar a câmera e a mira fixa no centro da tela. Toque no botão **ATIRAR** à direita para disparar (segure com a carabina para rajada automática). Toque na arma para trocar. Use o controle circular para andar livremente pelo galpão, o ícone de câmera para mudar de visão e os demais botões à direita para mirar e recarregar.
 
 ## Créditos
 

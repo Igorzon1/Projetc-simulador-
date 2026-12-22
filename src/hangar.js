@@ -23,7 +23,9 @@ import {
 export const barricades = [],
   staticObjects = [],
   movables = [],
-  solids = []
+  solids = [],
+  // Pillars and the walkway only matter to the camera.
+  screens = []
 let flecks
 export function makeHangar() {
   const shell = group(world),
@@ -177,6 +179,7 @@ export function makeHangar() {
       box(shell, iron, s * 7.65, 4, z, 0.37, 7.98, 0.34)
       box(shell, dark, s * 7.43, 4, z, 0.095, 7.98, 0.48)
       box(shell, black, s * 7.55, 0.27, z, 0.65, 0.54, 0.63)
+      screens.push({ x: s * 7.55, y: 4, z, w: 0.65, h: 8, d: 0.63 })
       box(shell, stripes, s * 7.55, 0.95, z, 0.64, 0.83, 0.59)
       if (s < 0 || i % 2 === 0) {
         const pane = mat(s < 0 ? 0xaddef1 : 0x78979e, 'concrete', 1.4, 5)
@@ -230,6 +233,7 @@ export function makeHangar() {
     halo(x, 5.92, -9.25, 7, 5, 0xa9ddff, 0.17)
   }
   box(shell, iron, 0, 4.06, -9.1, 16, 0.2, 1.78)
+  screens.push({ x: 0, y: 4.05, z: -9.1, w: 16, h: 0.4, d: 1.78 })
   box(shell, dark, 0, 3.93, -8.21, 16, 0.3, 0.2)
   for (let i = 0; i < 15; i++) {
     let x = -7.7 + i * 1.1

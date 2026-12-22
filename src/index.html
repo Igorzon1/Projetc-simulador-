@@ -8,24 +8,16 @@
 </head>
 <body>
 <div id="loading"><div class="emblem"><i></i><i></i><i></i></div><span id="loadtext">Preparando o galpão</span></div>
-<canvas id="game" aria-label="Galpão de simulação em 3D. No computador clique para disparar; no celular arraste para girar e use o botão Atirar."></canvas>
+<canvas id="game" aria-label="Galpão de simulação em 3D. No computador clique para controlar a câmera com o mouse e dispare com o botão esquerdo; no celular arraste para girar e use o botão Atirar."></canvas>
 <div id="shade"></div>
 <div id="health"></div><header>
  <div class="brand"><div class="emblem"><i></i><i></i><i></i></div>IMPACTO</div>
- <div class="location"><svg viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1116 0Z"/><circle cx="12" cy="10" r="2.7"/></svg> GALPÃO 07</div>
- <div id="modes" aria-label="Tipo de alvo">
- <button id="dummies" title="Manequins articulados (N)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1.2"/></svg>Manequins</button>
- <button id="people" title="Personagens com vida (N)" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a7 6 0 017-6h2a7 6 0 017 6v2Z"/></svg>NPCs</button>
- <button id="armed" title="Patrulha armada sem disparos (N)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2 3.5 5v6c0 4.6 4 8.6 8.5 11 4.5-2.4 8.5-6.4 8.5-11V5Z"/><path d="m8 10 4-2 4 2m-8 4 4-2 4 2"/></svg>Armados</button>
- </div>
+ <div class="location"><svg viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1116 0Z"/><circle cx="12" cy="10" r="2.7"/></svg> GALPÃO 07 · <span id="where">NPCs</span></div>
  <nav>
-  <button id="help" aria-label="Como jogar" title="Como jogar (H)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M9 9a3 3 0 115 2.34C12.4 12.5 12 12.6 12 14"/><circle cx="12" cy="17" r=".48"/></svg></button>
-  <button id="sound" aria-label="Desativar som" aria-pressed="true" title="Som (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M16 8a6 6 0 010 8m3-11a10 10 0 010 14"/><path id="mute" d="M16 9l6 6m-6 0 6-6"/></svg></button>
-  <button id="screen" aria-label="Tela cheia" title="Tela cheia (F)"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
-  <span class="split"></span>
   <button id="camera" class="action" aria-label="Alternar câmera livre" title="Câmera livre (C)" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3Z"/></svg><span>Câmera</span></button>
-  <button class="action" id="settings" title="Ajustar física (P)" aria-label="Ajustar física"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg><span>Física</span></button>
+  <button class="action" id="settings" title="Ajustes (P)" aria-label="Ajustes"><svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg><span>Ajustes</span></button>
   <button class="action" id="reset" title="Reiniciar cenário (T)" aria-label="Reiniciar cenário"><svg viewBox="0 0 24 24"><path d="M4.5 8a8.5 8.5 0 118.1 12.5M4 3v6h6M4.7 15a8.5 8.5 0 003.4 3.9"/></svg><span>Reiniciar</span></button>
+  <button class="action" id="openMenu" title="Menu (Esc)" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
  </nav>
 </header>
 <div id="aim">
@@ -34,6 +26,7 @@
 </div>
 <div id="feedback" aria-live="polite"><div id="impact"></div><div id="distance"></div></div>
 <div id="toast" role="status"></div>
+<div id="capture"><b>Clique na cena</b> para olhar em volta <kbd>Esc</kbd> abre o menu</div>
 <div id="paused"><b>Em pausa</b><button id="step" title="Avançar 1/120 s (.)"><svg viewBox="0 0 20 20"><path d="M4 4l9 6-9 6Zm12 0v12"/></svg>1 passo</button><button id="continue">Continuar</button></div>
 <footer>
  <button id="weapon" title="Trocar de arma (Q)" aria-label="Trocar de arma">
@@ -62,47 +55,89 @@
  </div>
 </footer>
 <div class="touchpad"><div id="stick"><i></i></div><button id="reloadTouch" aria-label="Recarregar">R</button><button id="zoomTouch" aria-label="Mirar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button><button id="fireTouch" aria-label="Atirar">ATIRAR</button></div>
+<section id="menu" aria-label="Menu do jogo" hidden>
+ <div class="brand"><div class="emblem"><i></i><i></i><i></i></div>IMPACTO</div>
+ <h2 id="menuTitle">Em pausa</h2>
+ <div id="menuBody">
+  <div id="menuList">
+   <button id="resume" data-in="pause">Continuar</button>
+   <button id="attack" data-in="title" aria-pressed="false">Ataque <small>Em breve</small></button>
+   <button id="training" data-in="title" aria-pressed="true">Treino</button>
+   <button id="restart" data-in="pause">Reiniciar</button>
+   <button id="menuSettings">Ajustes</button>
+   <button id="help" title="Como jogar (H)">Como jogar</button>
+   <button id="leave" data-in="pause">Menu inicial</button>
+  </div>
+  <div id="place">
+   <h3 id="placeName"></h3>
+   <p id="placeText"></p>
+   <div id="modes" aria-label="Tipo de alvo">
+   <button id="dummies" title="Manequins articulados (N)" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1.2"/></svg>Manequins</button>
+   <button id="people" title="Personagens com vida (N)" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a7 6 0 017-6h2a7 6 0 017 6v2Z"/></svg>NPCs</button>
+   <button id="armed" title="Patrulha armada sem disparos (N)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2 3.5 5v6c0 4.6 4 8.6 8.5 11 4.5-2.4 8.5-6.4 8.5-11V5Z"/><path d="m8 10 4-2 4 2m-8 4 4-2 4 2"/></svg>Armados</button>
+   </div>
+   <p id="modeText"></p>
+   <button id="play">Jogar</button>
+  </div>
+ </div>
+ <div id="menuTools">
+  <button id="sound" aria-label="Desativar som" aria-pressed="true" title="Som (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M16 8a6 6 0 010 8m3-11a10 10 0 010 14"/><path id="mute" d="M16 9l6 6m-6 0 6-6"/></svg></button>
+  <button id="screen" aria-label="Tela cheia" title="Tela cheia (F)"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+ </div>
+</section>
 <dialog id="modal">
  <button id="close" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
  <div class="micro"><div class="emblem"><i></i><i></i><i></i></div> IMPACTO</div>
  <section id="options">
- <h1>Física</h1>
+ <h1>Ajustes</h1>
  <div class="row"><label for="force">Força do impacto</label><output id="forceVal"></output></div>
  <input id="force" type="range" min="0.2" max="2.5" step=".1" value="1">
  <div class="row"><label for="gravity">Gravidade</label><output id="gravityVal"></output></div>
  <input id="gravity" type="range" min="1" max="20" step=".1" value="9.8">
+ <div class="row"><label for="sensitivity">Sensibilidade da câmera</label><output id="sensitivityVal"></output></div>
+ <input id="sensitivity" type="range" min="0.3" max="2.5" step=".1" value="1">
+ <fieldset class="choice">
+ <legend>Qualidade da imagem</legend>
+ <label><input type="radio" name="quality" value="auto" checked><span>Automática</span></label>
+ <label><input type="radio" name="quality" value="high"><span>Alta</span></label>
+ <label><input type="radio" name="quality" value="medium"><span>Média</span></label>
+ <label><input type="radio" name="quality" value="low"><span>Baixa</span></label>
+ </fieldset>
  <label class="row toggle">Mostrar trajetória<input type="checkbox" id="trace" checked></label>
  <label class="row toggle">Dados do impacto<input type="checkbox" id="data" checked></label>
- <p>O impulso é amplificado para destacar as reações. A força muda o movimento. Os pontos de vida seguem as regras do jogo. A gravidade afeta as quedas, os objetos e os projéteis.</p>
+ <p>O impulso é amplificado para destacar as reações. A força muda o movimento. Os pontos de vida seguem as regras do jogo. A gravidade afeta as quedas, os objetos e os projéteis. A qualidade automática reduz a nitidez aos poucos quando o jogo fica lento e volta ao normal na pausa.</p>
  <button class="plain" id="restore">Restaurar padrões</button>
  </section>
  <section id="guide">
  <h1>Como jogar</h1>
- <p>Em <b>NPCs</b>, cada personagem tem 100 pontos de vida. A região ferida muda o gesto de proteção. Um personagem com vida pode cair e continuar reagindo aos impactos. Em <b>Manequins</b>, o primeiro impacto libera as articulações. Trocar de modo reinicia o cenário.</p>
+ <p>Em <b>NPCs</b>, cada personagem tem 100 pontos de vida. A região ferida muda o gesto de proteção. Um personagem com vida pode cair e continuar reagindo aos impactos. Em <b>Manequins</b>, o primeiro impacto libera as articulações. Trocar de modo no menu reinicia o cenário.</p>
  <p>Em <b>Armados</b>, os NPCs caminham e vigiam o galpão sem atirar. Dispare no piso e observe como eles buscam abrigo, se abaixam e espiam. As barreiras bloqueiam os disparos. Acertar a arma pode desarmar um NPC sem tirar vida.</p>
- <p>Pressione <b>T</b> e repita um disparo. A posição dos pés, a reação dos braços e a tentativa de recuperar o equilíbrio variam a cada rodada.</p>
- <p>Use a câmera livre para observar a cena de perto, mesmo durante a pausa. Volte à câmera no ombro para recuperar o enquadramento inicial.</p>
+ <p>Pressione <b>T</b> e repita um disparo. O ponto do tiro muda a queda. No meio da testa o personagem cai na hora. No lado da cabeça ele pode cambalear. Na barriga ele dobra o corpo. Os passos e o tempo em pé variam a cada rodada.</p>
+ <p>O mouse gira a câmera em volta do seu personagem. <b>Esc</b> para o jogo e abre o menu. Para usar os botões da tela, pause com <b>Espaço</b> antes: nesse caso Esc só solta o mouse, e um clique na cena o prende de novo. Parado, dá para olhar para qualquer lado sem virar o corpo. Ao mirar ou atirar, ele se vira para o alvo e levanta a arma.</p>
+<p>Use a câmera livre para observar a cena de perto, mesmo durante a pausa. Volte à câmera no ombro para continuar de onde estava olhando.</p>
  <div class="mapping">
  <span>Mover</span><kbd>WASD</kbd>
  <span>Atirar</span><kbd>Clique esquerdo</kbd>
- <span>Girar câmera</span><kbd>Arraste com o direito ou use ↑ ↓ ← →</kbd>
+ <span>Girar câmera</span><kbd>Mova o mouse ou use ↑ ↓ ← →</kbd>
+<span>Abrir o menu</span><kbd>Esc</kbd>
  <span>Câmera livre</span><kbd>C</kbd>
  <span>Subir ou descer</span><kbd>E / X</kbd>
- <span>Zoom</span><kbd>Roda do mouse</kbd>
+ <span>Distância da câmera</span><kbd>Roda do mouse</kbd>
+<span>Câmera atrás do personagem</span><kbd>Home</kbd>
  <span>Modo de alvo</span><kbd>N</kbd>
  <span>Trocar arma</span><kbd>Q ou 4, 5, 6</kbd>
- <span>Aproximar a mira</span><kbd>Segure o botão direito</kbd>
+ <span>Levantar a arma e mirar</span><kbd>Segure o botão direito</kbd>
  <span>Recarregar</span><kbd>R</kbd>
  <span>Pausar ou continuar</span><kbd>Espaço</kbd>
  <span>Velocidade do tempo</span><kbd>1 &nbsp; 2 &nbsp; 3</kbd>
- <span>Ajustar a física</span><kbd>P</kbd>
+ <span>Ajustes</span><kbd>P</kbd>
  <span>Reiniciar o cenário</span><kbd>T</kbd>
  </div>
- <p class="onlyTouch">Arraste na cena para girar a câmera e use o controle circular para andar livremente pelo galpão. A mira fica fixa no centro: toque em ATIRAR para disparar (segure com a carabina para rajada), na mira para aproximar e em R para recarregar. Toque na arma para trocar.</p>
+ <p class="onlyTouch">O botão Menu fica no canto de cima. Arraste na cena para girar a câmera e use o controle circular para andar livremente pelo galpão. A mira fica fixa no centro: toque em ATIRAR para disparar (segure com a carabina para rajada), na mira para aproximar e em R para recarregar. Toque na arma para trocar.</p>
  <p>Na perna, um acerto de pistola faz o NPC mancar. Dois acertos de carabina ou um acerto direto de escopeta podem derrubá-lo. Use <b>T</b> para repor os personagens.</p>
  <p>Com a simulação pausada, dispare e avance um passo de cada vez (1/120 s) para ver o impacto. Reiniciar o cenário preserva os ajustes de física.</p>
  </section>
- <button class="back" id="back">Voltar à simulação</button>
+ <button class="back" id="back">Voltar</button>
 </dialog>
 <script>if(!document.createElement("canvas").getContext("webgl2"))document.getElementById("loadtext").textContent="Ative o WebGL 2 no navegador para jogar."</script><script>/*code*/</script>
 </body>
