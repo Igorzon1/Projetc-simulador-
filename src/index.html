@@ -10,7 +10,10 @@
 <div id="loading"><div class="emblem"><i></i><i></i><i></i></div><span id="loadtext">Preparando o galpão</span></div>
 <canvas id="game" aria-label="Galpão de simulação em 3D. No computador clique para controlar a câmera com o mouse e dispare com o botão esquerdo; no celular arraste para girar e use o botão Atirar."></canvas>
 <div id="shade"></div>
-<div id="health"></div><header>
+<div id="pain"></div>
+<div id="health"></div>
+<div id="danger" class="inYard"><i></i><i></i><i></i><i></i></div>
+<header>
  <div class="brand"><div class="emblem"><i></i><i></i><i></i></div>IMPACTO</div>
  <div class="location"><svg viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1116 0Z"/><circle cx="12" cy="10" r="2.7"/></svg><span id="spot">Galpão 07</span><span id="where">NPCs</span></div>
  <nav>
@@ -56,19 +59,25 @@
   </div>
  </div>
 </footer>
+<div id="vital" class="inYard" role="status" aria-label="Sua vida">
+ <div><svg viewBox="0 0 24 24"><path d="M12 21C4 15 2 11 2 7.6A5.3 5.3 0 0 1 12 5a5.3 5.3 0 0 1 10 2.6C22 11 20 15 12 21Z"/></svg><b id="vitalText">100</b><i><s id="vitalBar"></s></i></div>
+ <div id="tallyNow"><b id="down">0</b> fora de combate</div>
+</div>
 <div class="touchpad"><div id="stick"><i></i></div><div class="moves inYard"><button id="runTouch" aria-label="Correr"><svg viewBox="0 0 24 24"><circle cx="15" cy="4" r="2"/><path d="m5 11 4-4 5 1-3 6 4 3v5M11 14l-2 4-5 1M14 9l2 3h4"/></svg></button><button id="duckTouch" aria-label="Agachar"><svg viewBox="0 0 24 24"><path d="m6 5 6 6 6-6M6 12l6 6 6-6M5 22h14"/></svg></button></div><button id="reloadTouch" aria-label="Recarregar">R</button><button id="zoomTouch" aria-label="Mirar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button><button id="fireTouch" aria-label="Atirar">ATIRAR</button></div>
 <section id="menu" aria-label="Menu do jogo" hidden>
  <div class="brand"><div class="emblem"><i></i><i></i><i></i></div>IMPACTO</div>
  <h2 id="menuTitle">Em pausa</h2>
+ <p id="tally" data-in="over"><b id="score">0</b> inimigos fora de combate</p>
  <div id="menuBody">
   <div id="menuList">
    <button id="resume" data-in="pause">Continuar</button>
-   <button id="attack" data-in="title" aria-pressed="false">Ataque <small>Prévia</small></button>
+   <button id="again" data-in="over">Tentar de novo</button>
+   <button id="attack" data-in="title" aria-pressed="false">Ataque</button>
    <button id="training" data-in="title" aria-pressed="true">Treino</button>
    <button id="restart" data-in="pause">Reiniciar</button>
    <button id="menuSettings">Ajustes</button>
    <button id="help" title="Como jogar (H)">Como jogar</button>
-   <button id="leave" data-in="pause">Menu inicial</button>
+   <button id="leave" data-in="pause over">Menu inicial</button>
   </div>
   <div id="place">
    <h3 id="placeName"></h3>
@@ -106,6 +115,7 @@
  <label><input type="radio" name="quality" value="low"><span>Baixa</span></label>
  </fieldset>
  <label class="row toggle">Mostrar trajetória<input type="checkbox" id="trace" checked></label>
+ <label class="row toggle">Sangue no Ataque<input type="checkbox" id="blood" checked></label>
  <label class="row toggle">Dados do impacto<input type="checkbox" id="data" checked></label>
  <p>O impulso é amplificado para destacar as reações. A força muda o movimento. Os pontos de vida seguem as regras do jogo. A gravidade afeta as quedas, os objetos e os projéteis. A qualidade automática reduz a nitidez aos poucos quando o jogo fica lento e volta ao normal na pausa.</p>
  <button class="plain" id="restore">Restaurar padrões</button>
@@ -116,7 +126,8 @@
  <p>Em <b>Armados</b>, os NPCs caminham e vigiam o galpão sem atirar. Dispare no piso e observe como eles buscam abrigo, se abaixam e espiam. As barreiras bloqueiam os disparos. Acertar a arma pode desarmar um NPC sem tirar vida.</p>
  <p>Pressione <b>T</b> e repita um disparo. O ponto do tiro muda a queda. No meio da testa o personagem cai na hora. No lado da cabeça ele pode cambalear. Na barriga ele dobra o corpo. Os passos e o tempo em pé variam a cada rodada.</p>
  <p>O mouse gira a câmera em volta do seu personagem. <b>Esc</b> para o jogo e abre o menu. Para usar os botões da tela, pause com <b>Espaço</b> antes: nesse caso Esc só solta o mouse, e um clique na cena o prende de novo. Parado, dá para olhar para qualquer lado sem virar o corpo. Ao mirar ou atirar, ele se vira para o alvo e levanta a arma.</p>
-<p>Em <b>Ataque</b>, por enquanto, você explora o <b>Pátio de cargas</b>. Segure <b>Shift</b> para correr e use <b>C</b> para agachar atrás das barreiras. Ao mirar agachado, o personagem sobe o bastante para atirar por cima.</p>
+<p>Em <b>Ataque</b>, inimigos armados chegam pelo portão e pelas laterais do <b>Pátio de cargas</b>. Segure <b>Shift</b> para correr e use <b>C</b> para agachar atrás das barreiras. Ao atirar agachado, o personagem sobe, dispara e volta a se esconder. Segure o botão direito para continuar mirando. Um inimigo atingido no braço perde a arma longa e saca uma pistola.</p>
+<p>O arco vermelho em volta da mira mostra de onde veio o tiro. Sua vida volta aos poucos depois de alguns segundos sem ser atingido. Com o mouse solto, o ataque fica parado.</p>
 <p>No Treino, use a câmera livre para observar a cena de perto, mesmo durante a pausa. Volte à câmera no ombro para continuar de onde estava olhando.</p>
  <div class="mapping">
  <span>Mover</span><kbd>WASD</kbd>

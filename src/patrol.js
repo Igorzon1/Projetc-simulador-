@@ -45,7 +45,7 @@ function ease(x) {
   x = clamp(x, 0, 1)
   return x * x * (3 - 2 * x)
 }
-const foot = (side, id) => v(side * 0.185, 0.121, side * (id === 2 ? -0.06 : 0.06))
+export const foot = (side, id) => v(side * 0.185, 0.121, side * (id === 2 ? -0.06 : 0.06))
 
 function waypoint(p) {
   const [x, z] = p.station.route[p.next]
@@ -102,7 +102,7 @@ export function incoming(a, source) {
 
 // If a wound ended a walking step, rebase from the stagger's actual
 // endpoint. Save both contact points so the plant never snaps back home.
-function resume(a, p) {
+export function resume(a, p) {
   a.origin.add(a.travel.clone().applyQuaternion(a.rot))
   for (const s of [-1, 1]) {
     const anchor = a.parts[s < 0 ? 6 : 12].anchor
@@ -121,7 +121,7 @@ function resume(a, p) {
 // Keep one boot planted in world space. Advance the free boot toward a
 // predicted contact, then exchange support. The leg solver in people.js
 // works backward from these points, also during turns and short stops.
-function gait(a, p, dt) {
+export function gait(a, p, dt) {
   const speed = p.velocity.length()
   const duration = clamp(0.44 - 0.131 * speed, 0.205, 0.42)
   if (!p.step) {

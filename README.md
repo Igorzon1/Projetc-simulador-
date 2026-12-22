@@ -10,7 +10,7 @@ Simulador 3D em terceira pessoa para observar como a direção do impacto, a pos
 
 Baixe [o HTML completo](https://raw.githubusercontent.com/Igorzon1/Projetc-simulador-/main/dist/index.html), salve como `index.html` e abra o arquivo em um navegador com WebGL 2 e aceleração gráfica. Se o navegador mostrar o código, use **Salvar como**. Também é possível baixar o ZIP do repositório, extraí-lo e abrir [dist/index.html](dist/index.html). O jogo funciona offline.
 
-O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. O **Ataque** está em prévia: **Explorar** abre o **Pátio de cargas**, onde você anda, corre, agacha e atira. Os inimigos que atiram ainda não chegaram.
+O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. No **Ataque**, inimigos armados entram no **Pátio de cargas** pelo portão e pelas laterais e atiram em você. Agache atrás das proteções: a vida volta aos poucos depois de alguns segundos sem levar tiro. As ondas e as três dificuldades ainda não existem.
 
 | Modo do Treino | Experimente |
 | --- | --- |

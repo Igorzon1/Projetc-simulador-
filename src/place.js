@@ -1,6 +1,6 @@
 // Where the game is happening. Physics, the camera and the shots only look at
 // the active place, so each one keeps its own walls, light and loose objects.
-import { world, sceneFX, group, setLight } from './engine.js'
+import { world, sceneFX, group, setLight, fix } from './engine.js'
 const empty = () => ({
   solids: [],
   // Only in the way of the camera.
@@ -29,6 +29,13 @@ export function makePlace(spec, build) {
   build(p)
   p.root = gather(world, a)
   p.glow = gather(sceneFX, b)
+  const loose = new Set([...p.movables, ...p.barricades].map((o) => o.g))
+  for (const g of p.root.children) if (!loose.has(g)) fix(g)
+  for (const o of p.glow.children) {
+    if (!o.isSprite && !o.isMesh) continue
+    o.updateMatrix()
+    o.matrixAutoUpdate = false
+  }
   places.push(p)
   return p
 }

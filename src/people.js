@@ -118,11 +118,11 @@ function face(g, id, skin, hair, trim) {
   }
 }
 // A separate transform lets the brim catch a shot independently of the head.
-export function headwear(id) {
+export function headwear(id, choice = model[id]) {
   if (id === 1) return null
   const g = new T.Group()
   if (id === 2) {
-    const trim = fabric(model[id].trim)
+    const trim = fabric(choice.trim)
     sphere(g, trim, 0, -0.012, -0.008, 0.108, 0.067, 0.126)
     sphere(g, trim, 0, -0.039, 0.125, 0.101, 0.009, 0.074)
     box(g, white, 0, -0.009, 0.113, 0.041, 0.016, 0.006)
@@ -165,9 +165,8 @@ export function headwear(id) {
     d: id === 0 ? 0.39 : 0.25,
   }
 }
-export function human(index, id) {
-  const choice = model[id],
-    top = fabric(choice.top),
+export function human(index, id, choice = model[id]) {
+  const top = fabric(choice.top),
     trim = fabric(choice.trim),
     pants = fabric(choice.pants)
   const skin = hide(choice.skin),
@@ -383,9 +382,9 @@ export function prepareWardrobe(target) {
   target.parts.forEach((o, i) => {
     o.rigIndex = i
     o.restQuaternion = o.g.quaternion.clone()
-    o.uniform = human(i, target.id)
+    o.uniform = target.bare ? new T.Group() : human(i, target.id, target.colors)
     o.dummy = new T.Group()
-    o.dummy.add(...o.g.children.slice())
+    if (!target.bare) o.dummy.add(...o.g.children.slice())
     o.g.add(o.dummy)
   })
 }
@@ -554,6 +553,35 @@ export function actorState(a) {
   if (a.hp <= 29) return 'Crítico'
   return reactions[a.kind] || ''
 }
+// The hand that drew the pistol keeps it, whatever is wounded later.
+export const gripSide = (a) => a.weapon.side || -1
+// Brings the weapon from across the chest up to the shoulder, pointing at
+// `mark`. The hands follow it as usual.
+function shoulderWeapon(a, p, pose, grip, chest, thorax, home) {
+  const w = smooth(p.aim),
+    { small } = a.weapon,
+    side = gripSide(a)
+  const centre = v(0, 1.45, 0.01).sub(home[1]).applyQuaternion(chest).add(thorax)
+  const way = p.mark.clone().sub(a.origin).applyQuaternion(a.inv).sub(centre)
+  const aimed = new T.Quaternion().setFromEuler(
+    new T.Euler(
+      Math.atan2(way.y, Math.hypot(way.x, way.z)) + (small ? 0.15 : 0.05) * p.kick,
+      Math.atan2(-way.x, -way.z),
+      0,
+      'YXZ',
+    ),
+  )
+  grip.lerp(
+    (small
+      ? v(-side * (a.arm ? 0.1 : 0.035), 0.035, -0.46 + 0.04 * p.kick)
+      : v(0.15, -0.015, -0.27 + 0.045 * p.kick)
+    )
+      .applyQuaternion(aimed)
+      .add(centre),
+    w,
+  )
+  pose.slerp(aimed, w)
+}
 // Targets are attached to moving body segments in actor space. The elbow
 // pole keeps the arm in front of the torso as the hand closes the gap.
 function protectiveReach(a, s, shoulder, elbow, pivot, palm, upper, lower, weight) {
@@ -644,9 +672,12 @@ export function animateActor(a, dt) {
     awake = sway?.lethal ? sway.left * sway.guard : 1
   const fall = sway ? null : a.collapse
   const patrol = a.patrol
-  if (patrol && !fall) patrolStep(a, dt)
+  if (patrol && !fall && !patrol.posed) (patrol.brain || patrolStep)(a, dt)
   const walk = patrol && !fall && !patrol.recovering
-  const duck = patrol?.duck || 0
+  const duck = patrol?.duck || 0,
+    // Only attackers: the head down behind low cover, and the run.
+    tucked = patrol?.tuck || 0,
+    rush = patrol?.rush || 0
   const response = a.reaction
   const lateral = response?.side || 0
   const drive = response?.forward ?? 1
@@ -744,6 +775,8 @@ export function animateActor(a, dt) {
     0.195 * cover +
     0.605 * duck * (1 - 0.62 * sink) +
     (patrol?.walk || 0) * 0.09 +
+    0.34 * tucked +
+    0.24 * rush +
     (fall ? response.fold * (kneeSide ? sink : 0.6 * release) : 0) +
     (a.foot ? 0.16 * withdrawal + 0.087 * sink : 0) +
     (sway?.trunk.x || 0)
@@ -815,6 +848,8 @@ export function animateActor(a, dt) {
         bend +
           0.09 * loss -
           duck * 0.32 +
+          0.3 * tucked -
+          0.2 * rush +
           0.24 * cover +
           flinch * 1.35 +
           (sway?.head.x || 0) +
@@ -831,6 +866,13 @@ export function animateActor(a, dt) {
   // Both hand targets come from a single rigid prop in chest space.
   // Keep a wounded character's free hand available to protect the wound.
   const carrying = patrol && !a.weapon.loose
+  // A pistol goes in one hand, away from a wounded arm. `drawn` takes it from
+  // the hip: first the hand goes down there, then it comes up with it.
+  const small = carrying && a.weapon.small,
+    main = small ? gripSide(a) : -1,
+    helper = small && !a.arm,
+    drawn = small ? (patrol.draw ?? 1) : 1,
+    out = smooth((drawn - 0.42) / 0.58)
   const freeHand = a.kind && a.kind !== 'arm' ? a.lean : 0
   const oneHand = freeHand ? smooth((age - 0.1) / 0.27) : 0
   const grip = v(-0.116, -0.132, 0.256)
@@ -846,6 +888,23 @@ export function animateActor(a, dt) {
     grip.x += oneHand * (freeHand === -1 ? 0.36 : -0.114)
     grip.y += 0.08 * duck - 0.107 * oneHand
     grip.applyQuaternion(chest).add(thorax)
+    if (small) {
+      gunPose
+        .copy(chest)
+        .multiply(new T.Quaternion().setFromEuler(new T.Euler(0.3 * patrol.peek - 0.82, PI, 0, 'YXZ')))
+      grip
+        .set(main * 0.075, 0.05 * duck - 0.2, helper ? 0.29 : 0.25)
+        .applyQuaternion(chest)
+        .add(thorax)
+    }
+    if (patrol.aim > 0) shoulderWeapon(a, patrol, gunPose, grip, chest, thorax, home)
+    if (out < 1) {
+      const hip = v(main * 0.2, 0.9, -0.03)
+        .sub(home[3])
+        .add(pelvis)
+      grip.lerp(hip, 1 - out)
+      gunPose.slerp(new T.Quaternion().setFromEuler(new T.Euler(-1.45, PI, 0, 'YXZ')), 1 - out)
+    }
   }
   for (const s of [-1, 1]) {
     const n = s < 0 ? 4 : 10,
@@ -944,7 +1003,9 @@ export function animateActor(a, dt) {
     const pivot = v(s * 0.226, 1.436, 0),
       elbow = v(s * 0.294, 1.14, 0.026),
       wrist = v(s * 0.32, 0.89, 0.121)
-    const protecting = s === (a.kind === 'arm' ? -a.lean : a.lean)
+    const protecting = small
+      ? s === -main && a.kind !== 'arm'
+      : s === (a.kind === 'arm' ? -a.lean : a.lean)
     const gesture = age / (response?.delay || 1)
     const reachTime =
       a.kind === 'leg'
@@ -1000,7 +1061,21 @@ export function animateActor(a, dt) {
         ),
       )
     const shoulder = pivot.clone().sub(home[1]).applyQuaternion(chest).add(thorax)
-    if (carrying) {
+    if (small && (s === main || helper)) {
+      const target = grip.clone()
+      if (s !== main) target.add(v(main * 0.042, -0.026, -0.012).applyQuaternion(gunPose))
+      reachPoint(
+        shoulder,
+        elbow,
+        pivot,
+        home[n + 5],
+        upper,
+        lower,
+        s === main ? smooth(drawn / 0.36) : out * (freeHand ? 1 - oneHand : 1),
+        target,
+        v(s * 0.55, -1, -0.39).applyQuaternion(chest),
+      )
+    } else if (carrying && !small) {
       const target = grip.clone()
       if (s === 1)
         target.add(
@@ -1031,7 +1106,10 @@ export function animateActor(a, dt) {
   if (carrying) {
     const prop = a.weapon
     const support = freeHand === -1 ? oneHand : 0
-    const palm = p[9].g.position.clone().lerp(p[15].g.position, support)
+    const palm = small
+      ? p[main < 0 ? 9 : 15].g.position
+      : p[9].g.position.clone().lerp(p[15].g.position, support)
+    prop.g.visible = drawn > 0.36
     prop.g.quaternion.copy(a.rot).multiply(gunPose)
     prop.g.position.copy(prop.offset).applyQuaternion(prop.g.quaternion).add(palm)
     if (transition && prop.previous) {

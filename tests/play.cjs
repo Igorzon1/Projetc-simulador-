@@ -48,6 +48,12 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
       }
       window.advance = (ms = 30) => cb((stamp += ms))
       window.isReady = () => !!cb
+      const link = WebGL2RenderingContext.prototype.linkProgram
+      window.programs = 0
+      WebGL2RenderingContext.prototype.linkProgram = function (p) {
+        window.programs++
+        return link.call(this, p)
+      }
     })
     await page.goto(url)
     await page.waitForFunction(() => window.isReady(), null, { polling: 100 })
@@ -146,7 +152,7 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     await press('attack')
     await run(2)
     assert.equal(await read('placeName'), 'Pátio de cargas')
-    assert.equal(await read('play'), 'Explorar')
+    assert.equal(await read('play'), 'Jogar')
     assert(!(await shown('modes')), 'os alvos são só do treino')
     await snap('menuPatio')
     await page.keyboard.press('c')
@@ -486,7 +492,8 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     await run(2)
     assert(await page.locator('.life').first().isVisible())
     assert(!(await shown('menu')))
-    // The yard: nobody there yet, no free camera, running and crouching.
+    // The yard: no free camera, running and crouching. Restarting before each
+    // measure keeps the attackers away for the few seconds it takes.
     await page.evaluate(() => document.exitPointerLock())
     await free()
     await press('leave')
@@ -498,10 +505,20 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     for (const id of ['where', 'camera']) assert(!(await shown(id)), id + ' no pátio')
     assert.equal(await page.locator('.life:visible').count(), 0)
     await snap('patio')
+    // Building one for the video card stops the picture. None is left for the
+    // middle of the fight: shots, blood, smoke and falls are ready by now.
+    const programs = () => page.evaluate(() => window.programs)
+    const built = await programs()
+    assert(built > 8)
     // The open scene is slow to draw without a video card.
     await page.locator('[name=quality][value=low]').evaluate((e) => e.click())
     // Facing the east wall, the readout tells how far it still is.
-    await steer(Math.PI / 2 / 0.0022, 0)
+    const east = async () => {
+      await click('reset')
+      await run(2)
+      await steer(Math.PI / 2 / 0.0022, 0)
+    }
+    await east()
     await snap('leste')
     const range = async () => {
       await fire()
@@ -523,6 +540,7 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
       ran = await go(0, 'Shift', 'w')
     console.log('Em um segundo: andando', walked.toFixed(1), 'm, correndo', ran.toFixed(1), 'm')
     assert(walked > 2 && walked < 3.2 && ran > 3.6 && ran < 5.2)
+    await east()
     await page.keyboard.press('c')
     await run(5, 100)
     await snap('agachado')
@@ -530,6 +548,26 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     assert(await down(), 'C agacha')
     const crept = await go(18, 'w')
     assert(crept > 0.8 && crept < walked * 0.7, 'agachado anda mais devagar ' + crept)
+    // Behind cover a shot is up and down again. The crosshair shows how
+    // far the weapon is raised.
+    const raised = () => page.locator('#aim').evaluate((e) => +e.style.opacity * 2 - 1)
+    await run(20, 50)
+    assert((await raised()) < 0.05)
+    await page.mouse.down()
+    await page.mouse.up()
+    const up = await page.locator('#aim').evaluate((e) => {
+      let frames = 0,
+        peak = 0
+      for (let i = 0; i < 120; i++) {
+        advance(16.7)
+        const now = +e.style.opacity * 2 - 1
+        peak = Math.max(peak, now)
+        if (now > 0.2) frames++
+      }
+      return { peak, time: frames / 60 }
+    })
+    console.log('Fora da proteção por', up.time.toFixed(2), 's a cada tiro')
+    assert(up.peak > 0.8 && up.time < 0.5, 'demorou para voltar à proteção')
     // Running stands back up.
     await page.keyboard.down('Shift')
     await page.keyboard.down('d')
@@ -540,10 +578,55 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     await page.keyboard.press('n')
     await run(2)
     assert.equal(await page.locator('.life:visible').count(), 0, 'N não traz personagens')
+    // Standing in the open, the attackers get the player in the end.
+    await click('reset')
+    await run(2)
+    const health = async () => parseInt(await read('vitalText'))
+    // Up to 45 seconds, stopping at the very frame it happens.
+    const until = async (what, how) => {
+      const done = await page.evaluate((how) => {
+        const id = (id) => document.getElementById(id)
+        for (let i = 0; i < 750; i++) {
+          if (how === 'hit' ? id('vitalText').textContent < 100 : id('menu').className === 'over')
+            return true
+          advance(60)
+        }
+      }, how)
+      assert(done, what)
+    }
+    assert.equal(await health(), 100)
+    await until('ninguém acertou o jogador', 'hit')
+    await snap('atingido')
+    assert(await shown('pain'))
+    assert(await page.locator('#danger i').evaluateAll((l) => l.some((e) => +e.style.opacity > 0)))
+    // The pause holds everything, and so does letting go of the mouse.
     await page.evaluate(() => document.exitPointerLock())
     await free()
     assert.equal(await menu(), 'pause')
     assert(!(await shown('modes')))
+    const held = await health()
+    await run(60, 60)
+    assert.equal(await health(), held, 'a pausa não segurou o ataque')
+    await page.locator('#blood').evaluate((e) => e.click())
+    await press('resume')
+    await captured()
+    await until('o jogador não caiu', 'over')
+    await snap('caiu')
+    assert.equal(await programs(), built, 'programas da placa refeitos no meio da luta')
+    assert.equal(await read('menuTitle'), 'Você caiu')
+    for (const id of ['again', 'leave', 'tally']) assert(await shown(id), id)
+    for (const id of ['resume', 'restart', 'play']) assert(!(await shown(id)), id)
+    await free()
+    await press('again')
+    await captured()
+    await run(3)
+    assert.equal(await health(), 100)
+    assert(!(await shown('menu')))
+    await page.locator('#blood').evaluate((e) => e.click())
+    console.log('OK — ataque: vida, direção do tiro, pausa, queda e tentar de novo')
+    await page.evaluate(() => document.exitPointerLock())
+    await free()
+    assert.equal(await menu(), 'pause')
     await press('leave')
     await press('training')
     await page.locator('[name=quality][value=auto]').evaluate((e) => e.click())
@@ -686,6 +769,10 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     assert(await lit('duckTouch'))
     await mobile.locator('#runTouch').tap()
     assert(await lit('runTouch'))
+    // The health sits clear of the buttons. On a phone there is no mouse to wait for.
+    const vital = await mobile.locator('#vital').boundingBox()
+    for (const b of [...inYard, await mobile.locator('nav').boundingBox()])
+      assert.equal(overlap(vital, b), false)
     if (saved) await mobile.screenshot({ path: saved + '/mobilePatio.jpg', quality: 92 })
     assert.deepEqual(errors, [])
     console.log('OK — toque em orientação vertical (mira fixa + botão ATIRAR + rajada), sem erros')

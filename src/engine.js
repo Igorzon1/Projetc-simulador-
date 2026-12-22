@@ -11,6 +11,8 @@ export const PI = Math.PI,
   clamp = T.MathUtils.clamp,
   mix = T.MathUtils.lerp
 world.add(hero)
+// Once per picture is enough. See render().
+world.matrixWorldAutoUpdate = false
 export const camera = new T.PerspectiveCamera(49, 1, 0.045, 55)
 const canvas = typeof document === 'undefined' ? null : document.getElementById('game')
 export const renderer =
@@ -61,10 +63,18 @@ export const ready = Promise.all(
   ),
 )
 const shadowSize = 1536
-const shadowMap = new T.WebGLRenderTarget(shadowSize, shadowSize)
-shadowMap.depthTexture = new T.DepthTexture(shadowSize, shadowSize, T.UnsignedIntType)
+function depthMap() {
+  const map = new T.WebGLRenderTarget(shadowSize, shadowSize)
+  map.depthTexture = new T.DepthTexture(shadowSize, shadowSize, T.UnsignedIntType)
+  return map
+}
+// The scenery stands still, so its shadow is drawn once and kept in the first
+// map. Every picture starts from a copy and adds what moves.
+const sceneryMap = depthMap(),
+  shadowMap = depthMap()
+let sceneryDrawn = false
 const sun = new T.OrthographicCamera()
-const depth = new T.MeshDepthMaterial({ side: T.DoubleSide })
+const depth = new T.MeshDepthMaterial({ side: T.DoubleSide, colorWrite: false })
 const uniforms = {
   shadowTex: { value: shadowMap.depthTexture },
   sm: { value: new T.Matrix4() },
@@ -95,6 +105,7 @@ export function setLight({ from, at, size, near, far, soft, bias, lamps, view = 
   uniforms.outside.value = lamps ? 1 : 0
   if (lamps) uniforms.lamps.value = lamps
   camera.far = view
+  sceneryDrawn = false
 }
 const vertexShader = `
 varying vec3 P,N;
@@ -385,19 +396,35 @@ function sliced(o) {
   let pieces = null
   const inverse = new T.Matrix4(),
     ray = new T.Ray(),
-    p = v()
-  o.raycast = function (caster, hits) {
-    if (!pieces) {
-      pieces = []
-      for (let start = 0; start < at.count; start += PIECE) {
-        const area = new T.Box3()
-        for (let i = start; i < Math.min(at.count, start + PIECE); i++)
-          area.expandByPoint(p.fromBufferAttribute(at, i))
-        pieces.push({ start, area: area.expandByScalar(0.001) })
-      }
+    p = v(),
+    way = new T.Box3()
+  // Takes a while in a large mesh, so it is done while the place loads.
+  o.userData.slice = () => {
+    pieces = []
+    const { index } = geo,
+      at = geo.attributes.position,
+      count = (index || at).count
+    for (let start = 0; start < count; start += PIECE) {
+      const area = new T.Box3()
+      for (let i = start; i < Math.min(count, start + PIECE); i++)
+        area.expandByPoint(p.fromBufferAttribute(at, index ? index.getX(i) : i))
+      pieces.push({ start, area: area.expandByScalar(0.001) })
     }
-    ray.copy(caster.ray).applyMatrix4(inverse.copy(this.matrixWorld).invert())
+  }
+  o.raycast = function (caster, hits) {
+    if (!pieces) o.userData.slice()
+    ray.copy(caster.ray)
+    inverse.copy(this.matrixWorld).invert()
+    // A bullet only covers a metre or two at a time. Most pieces are nowhere
+    // near it, and comparing two boxes is the quickest way to tell.
+    const short = caster.far < 1e4
+    if (short) {
+      way.makeEmpty().expandByPoint(p.copy(ray.origin).applyMatrix4(inverse))
+      way.expandByPoint(ray.at(caster.far, p).applyMatrix4(inverse))
+    }
+    ray.applyMatrix4(inverse)
     for (const { start, area } of pieces) {
+      if (short && !way.intersectsBox(area)) continue
       if (!area.containsPoint(ray.origin)) {
         if (!ray.intersectBox(area, p)) continue
         if (p.applyMatrix4(this.matrixWorld).distanceTo(caster.ray.origin) > caster.far) continue
@@ -421,18 +448,88 @@ export function batch(g) {
     }
   })
   g.clear()
-  for (const [m, list] of buckets) sliced(mesh(g, mergeGeometries(list), m))
+  for (const [m, list] of buckets) {
+    const o = mesh(g, mergeGeometries(list), m)
+    // It only moves along with its group.
+    o.matrixAutoUpdate = false
+    sliced(o)
+  }
   g.userData.batched = true
   return g
 }
+// Merged pieces repeat the same corner for each triangle around it. Keeping
+// one of each gives the same picture and the same hits with less than half of
+// the corners for the video card to place. Only identical ones are joined.
+let table = new Int32Array(1 << 16)
+function weld(geo) {
+  const lists = Object.values(geo.attributes),
+    { count } = geo.attributes.position
+  if (geo.index || geo.userData.welded || lists.some((a) => !(a.array instanceof Float32Array))) return
+  geo.userData.welded = true
+  const bits = lists.map((a) => new Uint32Array(a.array.buffer, a.array.byteOffset, a.array.length)),
+    sizes = lists.map((a) => a.itemSize)
+  while (table.length < count * 2) table = new Int32Array(table.length * 2)
+  table.fill(-1)
+  const mask = table.length - 1,
+    index = new Uint32Array(count),
+    kept = []
+  const same = (a, b) => {
+    for (let l = 0; l < bits.length; l++)
+      for (let n = sizes[l], k = 0; k < n; k++)
+        if (bits[l][a * n + k] !== bits[l][b * n + k]) return false
+    return true
+  }
+  for (let i = 0; i < count; i++) {
+    let h = 7
+    for (let l = 0; l < bits.length; l++)
+      for (let n = sizes[l], k = 0; k < n; k++)
+        h = Math.imul(h ^ bits[l][i * n + k], 0x5bd1e995) ^ (h >>> 15)
+    h = (h ^ (h >>> 13)) & mask
+    while (table[h] >= 0 && !same(kept[table[h]], i)) h = (h + 1) & mask
+    if (table[h] < 0) table[h] = kept.push(i) - 1
+    index[i] = table[h]
+  }
+  if (kept.length > count * 0.85) return
+  for (const [name, a] of Object.entries(geo.attributes)) {
+    const n = a.itemSize,
+      array = new Float32Array(kept.length * n)
+    kept.forEach((from, to) => {
+      for (let k = 0; k < n; k++) array[to * n + k] = a.array[from * n + k]
+    })
+    geo.setAttribute(name, new T.BufferAttribute(array, n))
+  }
+  geo.setIndex(new T.BufferAttribute(kept.length < 65536 ? new Uint16Array(index) : index, 1))
+}
+// What casts a shadow is in layer 1, or in layer 2 if it never moves.
+function castInto(map, layer) {
+  renderer.setRenderTarget(map)
+  if (layer === 2) renderer.clear()
+  sun.layers.set(layer)
+  world.overrideMaterial = depth
+  renderer.render(world, sun)
+  world.overrideMaterial = null
+}
+// copyTextureToTexture() does the same, but asks the video card for its state
+// first and waits for the answer: four milliseconds in every picture.
+function copyDepth(from, to) {
+  const gl = renderer.getContext(),
+    { state, properties } = renderer
+  renderer.initRenderTarget(to)
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER, properties.get(from).__webglFramebuffer)
+  state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, properties.get(to).__webglFramebuffer)
+  const n = shadowSize
+  gl.blitFramebuffer(0, 0, n, n, 0, 0, n, n, gl.DEPTH_BUFFER_BIT, gl.NEAREST)
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
+  state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+}
 export function render(shadow = true) {
+  world.updateMatrixWorld()
+  drawBlobs()
   if (shadow) {
-    world.overrideMaterial = depth
-    sun.layers.set(1)
-    renderer.setRenderTarget(shadowMap)
-    renderer.clear()
-    renderer.render(world, sun)
-    world.overrideMaterial = null
+    if (!sceneryDrawn) castInto(sceneryMap, 2)
+    sceneryDrawn = true
+    copyDepth(sceneryMap, shadowMap)
+    castInto(shadowMap, 1)
     renderer.setRenderTarget(null)
   }
   renderer.setClearColor(0x4c5c65)
@@ -440,17 +537,67 @@ export function render(shadow = true) {
   renderer.render(world, camera)
   renderer.render(sceneFX, camera)
 }
+// Scenery that never moves: its place in the world is worked out only once.
+export function fix(g) {
+  g.updateWorldMatrix(true, true)
+  g.traverse((o) => {
+    if (o.layers.isEnabled(1)) {
+      o.layers.disable(1)
+      o.layers.enable(2)
+    }
+    if (o.isMesh) {
+      weld(o.geometry)
+      o.userData.area = new T.Box3().setFromObject(o).expandByScalar(0.01)
+    }
+    o.userData.slice?.()
+  })
+  g.updateMatrixWorld = () => {}
+}
+// The first time something is drawn, the video card builds its program and
+// receives its shapes. Doing that in the middle of a fight stops the picture,
+// so it is all drawn once, in a corner, while the place loads.
+export function warm(objects) {
+  if (!renderer) return
+  const scene = new T.Scene(),
+    seen = []
+  // They stay where they belong. The scene only borrows them.
+  scene.children = objects
+  for (const g of objects)
+    g.traverse((o) => {
+      seen.push([o, o.visible, o.frustumCulled])
+      o.visible = true
+      o.frustumCulled = false
+    })
+  const eye = camera.clone(),
+    area = renderer.getViewport(new T.Vector4())
+  eye.layers.enableAll()
+  renderer.setViewport(0, 0, 2, 2)
+  renderer.render(scene, eye)
+  renderer.setViewport(area)
+  for (const [o, visible, culled] of seen) {
+    o.visible = visible
+    o.frustumCulled = culled
+  }
+  scene.children = []
+}
 export function cast(g) {
   // Shadows have no materials. One plain copy of a batched piece, which only
   // the sun sees, saves drawing it again for each material.
-  if (g.userData.batched && g.children.length > 1) {
-    const solids = g.children.map((o) =>
+  const parts = g.children.slice()
+  g.layers.enable(1)
+  if (g.userData.batched && parts.length > 1) {
+    const solids = parts.map((o) =>
       new T.BufferGeometry().setAttribute('position', o.geometry.attributes.position),
     )
-    mesh(g, mergeGeometries(solids), depth).layers.set(1)
+    const o = mesh(g, mergeGeometries(solids), depth)
+    o.matrixAutoUpdate = false
+    o.layers.set(1)
+    weld(o.geometry)
+    for (const o of parts) weld(o.geometry)
     return g
   }
-  g.traverse((o) => o.layers.enable(1))
+  if (g.isMesh) weld(g.geometry)
+  parts.forEach(cast)
   return g
 }
 export const gradient = paint(128, 128, (c) => {
@@ -479,6 +626,66 @@ export function shadow(x, z, w, d, alpha = 0.85) {
   o.renderOrder = -2
   return o
 }
+// The soft stain under each part of a person. There are about a hundred, so
+// they are plain numbers here and a single drawing for the video card.
+const blobs = []
+let stains = null
+export function blob(w, d) {
+  const o = { w, d, position: v(), scale: v(1, 1, 1), material: { opacity: 0.85 }, visible: true }
+  blobs.push(o)
+  return o
+}
+function drawBlobs() {
+  if (!stains || stains.at.count < blobs.length) {
+    stains?.mesh.removeFromParent()
+    stains?.mesh.geometry.dispose()
+    const count = blobs.length + 32,
+      geo = new T.InstancedBufferGeometry()
+    const quad = new T.PlaneGeometry(1, 1).rotateX(-half)
+    geo.setIndex(quad.index)
+    geo.setAttribute('position', quad.attributes.position)
+    geo.setAttribute('uv', quad.attributes.uv)
+    const attribute = (name, n) => {
+      const a = new T.InstancedBufferAttribute(new Float32Array(count * n), n)
+      geo.setAttribute(name, a.setUsage(T.DynamicDrawUsage))
+      return a
+    }
+    stains = { at: attribute('at', 4), fade: attribute('fade', 1) }
+    stains.mesh = mesh(sceneFX, geo, blobMat)
+    stains.mesh.frustumCulled = false
+    stains.mesh.renderOrder = -2
+  }
+  let n = 0
+  for (const { position: p, scale: s, material, visible, w, d } of blobs) {
+    if (!visible || material.opacity < 0.004) continue
+    stains.at.setXYZW(n, p.x, p.z, w * s.x, d * s.y)
+    stains.fade.setX(n++, material.opacity)
+  }
+  stains.at.needsUpdate = stains.fade.needsUpdate = true
+  stains.mesh.geometry.instanceCount = n
+  stains.mesh.visible = n > 0
+}
+const blobMat = new T.ShaderMaterial({
+  uniforms: { map: { value: gradient } },
+  vertexShader: `
+attribute vec4 at;
+attribute float fade;
+varying vec2 U;
+varying float A;
+void main(){
+ U=uv;A=fade;
+ gl_Position=projectionMatrix*viewMatrix*vec4(position.x*at.z+at.x,.009,position.z*at.w+at.y,1.);
+}`,
+  fragmentShader: `
+uniform sampler2D map;
+varying vec2 U;
+varying float A;
+void main(){
+ gl_FragColor=vec4(.004,.020,.035,texture2D(map,U).a*A);
+}`,
+  transparent: true,
+  depthWrite: false,
+})
 export function halo(x, y, z, w, h, color, opacity = 1, g = sceneFX) {
   let o = new T.Sprite(
     new T.SpriteMaterial({

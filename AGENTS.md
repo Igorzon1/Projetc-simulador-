@@ -10,7 +10,8 @@ Este é o ponto de partida para qualquer assistente de programação neste repos
 
 ## Regras do jogo
 
-- Preserve os modos **Manequins**, **NPCs** e **Armados**. Os armados patrulham, observam e procuram proteção. **Eles ainda não atiram.** Não adicione fogo inimigo sem um pedido explícito.
+- Preserve os modos **Manequins**, **NPCs** e **Armados** do Treino. Os armados patrulham, observam e procuram proteção. **No Treino eles não atiram.** Não adicione fogo inimigo ali sem um pedido explícito.
+- No **Ataque**, a pedido do responsável, os inimigos atiram e o jogador tem vida (`src/enemy.js`, `src/vitals.js`). O que muda no Ataque não pode mudar o Treino. Exemplo: acertar a arma desarma no Treino, mas no Ataque o tiro no meio do corpo só fere. O sangue só aparece no Ataque e precisa continuar com opção de desligar.
 - Vida, perda de apoio e reação física são independentes. Um NPC caído pode continuar vivo. Depois da estabilização, só os feridos com vida fazem gestos. Ao zerar a vida, o corpo deve conseguir repousar sem tremer.
 - A reação acompanha a região, o lado, a postura e o movimento anterior. Um acerto no pé começa no pé. Evite repetir a mesma queda, sortear o dano para criar variedade ou impor uma pose final idêntica.
 - Preserve os controles de mouse, teclado e toque, a câmera livre durante a pausa, a câmera lenta e o avanço de um passo. Mantenha os textos visíveis ao jogador em português do Brasil.
@@ -20,6 +21,8 @@ Este é o ponto de partida para qualquer assistente de programação neste repos
 
 - Edite `src/`, `assets/` e os testes relevantes. O HTML em `dist/index.html` é gerado por `build.mjs`. Para mudanças no jogo, gere novamente o HTML e inclua o resultado atualizado no mesmo conjunto de alterações.
 - Preserve o passo fixo de 1/120 s. Faça os movimentos dependerem do tempo da simulação. Uma pausa deve congelar os personagens, objetos e projéteis.
+- Não crie nem descarte materiais, geometrias ou texturas durante a partida: isso trava a imagem. Reaproveite o que existe e inclua efeitos novos em `samples()` (`src/effects.js`) e objetos de inimigos em `enlist()` (`src/enemy.js`), que são preparados na abertura. O que faz parte do cenário não pode se mexer depois de `makePlace`. Objetos soltos entram em `movables` ou `barricades`.
+- Uma otimização não pode mudar quedas, acertos ou aparência. Compare com o resultado anterior, como faz `tests/speed.cjs`.
 - Mantenha o jogo utilizável offline com WebGL 2. Evite dependências de serviços externos durante a partida. Preserve as licenças e os créditos dos recursos.
 - Não envie credenciais, configurações privadas de hospedagem, conversas, vídeos de referência ou `node_modules/`. O repositório do GitHub é separado da publicação no Sites. Preserve o público de cada um e só publique quando autorizado.
 

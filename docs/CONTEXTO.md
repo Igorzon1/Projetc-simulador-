@@ -21,11 +21,15 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 | O personagem ferido ficava imóvel no chão | Se tiver vida, respira, tenta se apoiar e recolhe a perna. Novos impactos retomam a física a partir da pose atual. |
 | O personagem da direita tremia após morrer | Referências articulares coerentes e repouso conjunto dos segmentos apoiados. |
 | A câmera não deixava olhar para onde se queria | O mouse gira a câmera em volta do personagem em 360°. O corpo só vira ao andar, mirar ou atirar. A arma fica abaixada fora da mira. |
-| Faltavam ações antes do impacto | Os armados patrulham, se protegem, espiam e podem ser desarmados. Não há disparos dos NPCs. |
+| Faltavam ações antes do impacto | Os armados patrulham, se protegem, espiam e podem ser desarmados. No Treino não há disparos dos NPCs. |
+| Um tiro no meio do corpo derrubava a arma do inimigo | No Ataque, o tiro atravessa a arma e o antebraço e fere o tronco. A arma cai com acerto no braço ou na mão, ferimento grave ou queda. Quem a perde saca uma pistola. |
+| O jogador ficava exposto depois de atirar agachado | O corpo desce em cerca de 0,35 s, a menos que a mira ou a rajada continue. |
+| Recarregar atrás da proteção levantava a arma | Agachado, a arma e o corpo ficam baixos durante a recarga. Eles só sobem para mirar ou atirar. |
 
 ## Modos e controles essenciais
 
-- O jogo abre na tela inicial. **Treino** reúne os três modos abaixo. **Ataque** está em prévia: abre o Pátio de cargas, sem personagens. O plano aprovado tem ondas de inimigos que atiram, com três dificuldades. Eles chegarão pelo portão e pelas duas laterais (`ways` em `src/yard.js`).
+- O jogo abre na tela inicial. **Treino** reúne os três modos abaixo. **Ataque** abre o Pátio de cargas com inimigos que atiram. Eles chegam pelo portão e pelas duas laterais (`entries` em `src/yard.js`), no máximo quatro por vez. Quem cai é substituído, e a partida segue até o jogador cair. Faltam as ondas, as três dificuldades, a barra de câmera lenta e o recorde.
+- No Ataque, a vida do jogador vai de 0 a 100 e volta após 4,2 s sem acerto. A direção de cada tiro aparece em volta da mira. Com o mouse solto, o Ataque fica parado. **Sangue no Ataque** pode ser desligado em Ajustes.
 - No pátio, **Shift** corre e **C** agacha, também com botões no toque. Não há câmera livre nem **N**. A altura do corpo agachado (1,15 m) fica abaixo das barreiras (1,16 m): mude as duas juntas. A câmera desce menos que o corpo para o jogador ver por cima da proteção.
 - **NPCs** é o modo selecionado ao abrir. Cada personagem começa com 100 pontos de vida. A perna pode falhar antes de a vida terminar. A pistola, a carabina e a escopeta acumulam perda de apoio em ritmos diferentes.
 - **Manequins** libera as articulações no primeiro impacto. Esse modo permite isolar o movimento sem gestos de dor ou barra de vida.
@@ -40,6 +44,7 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 | `src/main.js`, `src/index.html`, `src/style.css` | Entrada, câmera, controles, interface, relógio e projéteis |
 | `src/menu.js` | Tela inicial e menu de pausa: o que aparece e qual opção está escolhida. `src/main.js` decide o efeito no jogo. |
 | `src/physics.js` | Mundo Cannon, colisores, juntas, acertos, transferência de movimento, repouso e reinício |
+| `src/solver.js` | Cálculo das juntas e dos contatos. Mesmo resultado do cannon-es, número a número, com menos trabalho repetido |
 | `src/people.js`, `src/balance.js` | Corpo com 16 segmentos, gestos, apoio dos pés e escolha da resposta |
 | `src/stagger.js` | Leitura do ponto do tiro, efeito de cada ponto e equilíbrio com passos enquanto o NPC está em pé |
 | `src/muscle.js` | Força muscular das juntas durante a queda e repouso do corpo sem vida |
@@ -48,6 +53,9 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 | `src/patrol.js`, `src/hangar.js` | Rotas, pés apoiados, abrigo, obstáculos e geometria do galpão |
 | `src/place.js` | Lugar ativo (`here`): paredes, objetos, limites, luz e ponto de partida. Física, câmera e disparos só enxergam esse lugar. `moveTo` em `src/physics.js` faz a troca. |
 | `src/yard.js`, `src/props.js` | Geometria do Pátio de cargas e as cargas usadas nos dois lugares |
+| `src/enemy.js` | Inimigos do Ataque: chegada, escolha do abrigo, mira, tiros, pistola reserva, fuga e substituição. `rules` concentra os números da dificuldade. |
+| `src/nav.js` | Caminhos, linha de visão e abrigos, calculados a partir das caixas de colisão do lugar ativo |
+| `src/vitals.js` | Vida do jogador, o que conta como acerto, recuperação e avisos na tela |
 | `src/arsenal.js`, `src/longGun.js`, `src/player.js` | Parâmetros das armas, modelos compartilhados e personagem do jogador de corpo inteiro (poses, braços, pernas e passos) |
 | `src/engine.js`, `src/effects.js` | Three.js, materiais, sombras, efeitos e som |
 | `src/quality.js` | Resolução automática e níveis de qualidade da imagem |
@@ -56,6 +64,20 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 ### Câmera e mira
 
 A câmera orbita um ponto acima do ombro direito (`orbit`). Quando há um obstáculo, ela avança pela mesma linha de visão, para a mira não sair do alvo. O raio do disparo parte desse ponto, então nada entre a câmera e o ombro é atingido. O projétil sai do cano, ou do peito quando o cano atravessaria um objeto. `screens` em `src/hangar.js` lista pilares e passarela, que só interessam à câmera. O disparo sem mirar fica em `queued` até a arma subir. Durante a pausa, ele sai na hora.
+
+### Ataque
+
+`deploy` liga os inimigos e `stepSquad` avança chegada, tiros e corpos. Cada inimigo tem um modo (`enter`, `run`, `cover`, `peek`, `fire`, `open`, `hunt`, `flee`) em `patrol.brain`, que substitui a patrulha do Treino. Só dois se expõem ao mesmo tempo (`rules.tokens`). Eles miram onde viram o jogador pela última vez, erram mais quando ele corre e procuram outro ângulo quando ele some por mais de 3,5 s. A queda do jogador usa um corpo físico invisível (`dropPlayer`), com as mesmas respostas dos NPCs, e `fold` em `src/player.js` copia a pose para o personagem visível.
+
+### Desempenho durante a luta
+
+A imagem trava quando a placa de vídeo recebe um programa, uma forma ou uma textura nova. Por isso `warm` (`src/engine.js`) desenha tudo uma vez ao abrir o jogo e ao entrar no pátio, e os efeitos voltam para uma reserva em vez de serem descartados (`glow`/`dim`, `wire`, `makeChips`).
+
+`fix` congela o cenário de cada lugar: posição calculada uma vez, sombra na camada 2 e uma caixa que descarta tiros distantes. A sombra das camadas fixas fica em `sceneryMap`, refeito ao trocar de lugar. A cada quadro ele é copiado e recebe a camada 1, de pessoas e objetos soltos. As manchas sob o corpo são números (`blob`) desenhados de uma vez.
+
+`world.updateMatrixWorld()` roda uma vez por quadro, em `render`. `hitTest` atualiza só os grupos próximos do raio. Quem precisar de `matrixWorld` fora disso deve atualizar o grupo antes.
+
+Em um notebook com Intel Iris Xe e o processador limitado a um terço, a luta passou de cerca de 45 para 58 quadros por segundo, e de 33 para 56 logo depois de um tiro. O limite passou a ser a placa de vídeo, controlada pela resolução automática.
 
 ### Caminho de um impacto
 
@@ -70,12 +92,14 @@ Use Node.js 20 ou superior e npm. O servidor de desenvolvimento usa Python 3. Na
 
 | Comando | O que verifica |
 | --- | --- |
-| `npm test` | Recria o HTML e roda os quatro testes abaixo |
+| `npm test` | Recria o HTML e roda os testes abaixo |
 | `node tests/joints.cjs` | Joelhos, limites de rotação, chapéu, direção e passagem para a queda |
 | `node tests/reactions.cjs` | Regiões, armas, variedade, repouso, feridos, patrulha, barreiras, desarmamento e botas ao agachar |
 | `node tests/falls.cjs` | Tendência de queda por ponto do tiro, tempo em pé, passos, tiros seguidos e reinício |
 | `node tests/camera.cjs` | Câmera fora de paredes e obstáculos, mira estável ao aproximar, botas sem deslizar e desvio dos personagens |
 | `node tests/yard.cjs` | Pátio: caminhos até as entradas, câmera, barreiras, altura agachado, botas ao correr e volta ao galpão sem sobras |
+| `node tests/attack.cjs` | Ataque: entradas, abrigos, tiros, limite de quatro, desarme e pistola, equilíbrio encostado em caixas, vida, queda do jogador, Treino sem tiros e volta ao galpão sem sobras |
+| `node tests/speed.cjs` | Quedas idênticas às do cálculo original e balas que acham o mesmo que a busca completa |
 | `node tests/quality.cjs` | Resolução automática em computadores simulados: rápido, lento, limitado pelo processador e com tela de 30 a 144 Hz |
 | `node tests/play.cjs` | HTML já gerado no Chromium, imagem WebGL, menu, controles, câmera, troca de modos e toque em tela simulada |
 
@@ -85,6 +109,6 @@ Para comparar quedas, repita o mesmo acerto quatro vezes com **T** entre elas, o
 
 ## Limites e continuidade
 
-Em cantos apertados, o personagem do jogador fica oculto quando a câmera encosta na cabeça dele. Os percursos e abrigos são específicos do galpão. Os NPCs caídos ainda não se levantam automaticamente. As quedas podem se parecer quando o espaço ou as colisões limitam o movimento. O plano da v7 aprovado pelo responsável tem mais duas etapas, uma por vez e com teste dele entre elas. A primeira traz sangue moderado com opção de desligar e fumaça da arma mais longa. A segunda faz o NPC ferido se apoiar nas caixas e barreiras.
+Em cantos apertados, o personagem do jogador fica oculto quando a câmera encosta na cabeça dele. Os percursos e abrigos são específicos do galpão. Os NPCs caídos ainda não se levantam automaticamente. As quedas podem se parecer quando o espaço ou as colisões limitam o movimento. No Ataque, os inimigos não pulam obstáculos nem lançam objetos, e o equilíbrio foi medido com jogadores simulados. O plano aprovado pelo responsável avança uma etapa por vez, com teste dele entre elas. A próxima traz ondas, três dificuldades, barra de câmera lenta e recorde. Depois, o NPC ferido poderá se apoiar nas caixas e barreiras.
 
 Ao mudar o projeto, registre aqui o comportamento atual e as limitações que ainda existem. Registre a evolução em `CHANGELOG.md`. Não inclua dados pessoais nem transcrições de conversas. O envio ao GitHub não atualiza automaticamente a versão publicada no Sites.

@@ -260,6 +260,7 @@ export function stagger(a, p, direction, factor) {
     home: null,
     over: false,
     done: false,
+    pinned: 0,
   })
   push(s, p, r, factor)
   // Caught mid-stride: that boot still has to come down.
@@ -387,6 +388,21 @@ export function balanceStep(a, dt) {
       s.step = { side: -k, from: { ...feet[-k] }, to, t: 0, length: 0.36, lift: 0.045, final: true }
     hold = support(s, heading, grip)
   }
+  // Leaning on a crate or a wall the hips can't get back over the boots. The
+  // boots come under the hips instead, or the recovery would never end.
+  if (s.pinned > 0.35 && calm && !s.step && !hold.out) {
+    s.home = { ...at }
+    const off = (k) => {
+      const n = nominal(a, k)
+      return gap(flat(at.x + n.x, at.z + n.z), feet[k])
+    }
+    const k = off(-1) > off(1) ? -1 : 1
+    if (off(k) > 0.012) {
+      const n = nominal(a, k)
+      const to = flat(at.x + n.x, at.z + n.z)
+      s.step = { side: k, from: { ...feet[k] }, to, t: 0, length: 0.36, lift: 0.045, final: true }
+    }
+  }
   const middle = s.home || flat((feet[-1].x + feet[1].x) / 2, (feet[-1].z + feet[1].z) / 2)
   const wanted = flat(heading.x * 1.6 - middle.x * 0.6, heading.z * 1.6 - middle.z * 0.6)
   const cop = support(s, wanted, grip)
@@ -399,6 +415,7 @@ export function balanceStep(a, dt) {
     dt
   const wall = blocked(a, flat(at.x + speed.x * 0.05, at.z + speed.z * 0.05))
   if (wall && !s.lethal) speed.x = speed.z = 0
+  s.pinned = wall && !s.lethal ? s.pinned + dt : 0
   at.x += speed.x * dt
   at.z += speed.z * dt
 
