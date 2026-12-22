@@ -1,12 +1,11 @@
 // Third-person camera. It orbits the player's shoulder and slides closer
 // when a wall, crate or barrier would come between them.
 import { v, clamp, mix } from './engine.js'
-import { solids, screens, barricades, movables } from './hangar.js'
+import { here } from './place.js'
 
 const HEIGHT = 1.56,
   SIDE = 0.5,
   SKIN = 0.17
-const room = [v(-7.75, 0.2, -8.95), v(7.75, 6.5, 9.74)]
 const axes = ['x', 'y', 'z']
 
 // Fraction of the segment that stays clear of a box grown by the camera's
@@ -30,7 +29,8 @@ function clear(from, step, min, max) {
   return enter > 0 ? enter : 1
 }
 export function sweep(from, to) {
-  const step = to.clone().sub(from)
+  const step = to.clone().sub(from),
+    { room, solids, screens, barricades, movables } = here
   let free = 1
   for (const k of axes) {
     if (to[k] < room[0][k]) free = Math.min(free, (room[0][k] - from[k]) / step[k])
@@ -70,14 +70,14 @@ export function resetShoulder() {
 // Places the camera and returns the point beside the head that it turns
 // around. Moving in to aim follows the same line, so the crosshair stays
 // on whatever it was covering.
-export function orbit(camera, player, yaw, pitch, distance, aspect, delta) {
+export function orbit(camera, player, yaw, pitch, distance, aspect, delta, low = 0) {
   if (!rig.arm) {
     rig.arm = distance
     rig.at.copy(player)
   }
   rig.at.x = mix(rig.at.x, player.x, 1 - Math.exp(-delta * 16))
   rig.at.z = mix(rig.at.z, player.z, 1 - Math.exp(-delta * 16))
-  const head = v(rig.at.x, HEIGHT, rig.at.z)
+  const head = v(rig.at.x, HEIGHT - low, rig.at.z)
   const pivot = head.clone().add(v(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(side(aspect)))
   pivot.lerpVectors(head, pivot.clone(), Math.max(0, sweep(head, pivot) - 0.002))
   const back = v(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))

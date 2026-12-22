@@ -1,10 +1,13 @@
 import { T, v, camera, renderer, render, ready, flash, clamp, mix, halo, sceneFX } from './engine.js'
-import { makeHangar, dust } from './hangar.js'
+import { makeHangar } from './hangar.js'
+import { makeYard } from './yard.js'
+import { here } from './place.js'
 import {
   initPhysics,
   sim,
   stepPhysics,
   resetPhysics,
+  moveTo,
   hitTest,
   applyHit,
   downCount,
@@ -19,6 +22,7 @@ import {
   createPlayer,
   showPlayer,
   cadence,
+  sink,
   wrap,
   barrelTip,
   shellOrigin,
@@ -84,7 +88,10 @@ let infoEnd = 0,
   toastEnd = 0,
   needPose = true,
   firstShotFrame = false
-let npc = true,
+let hangar,
+  yard,
+  training = 'people',
+  npc = true,
   armed = false,
   weapon = 0,
   held = false,
@@ -99,8 +106,9 @@ const eyes = v(),
 // even while the free camera is away.
 const WALK = 2.7,
   AIM_WALK = 1.75,
-  READY = 1.3,
-  START = v(0, 1.343, 0)
+  RUN = 4.7,
+  CROUCH = 1.35,
+  READY = 1.3
 const stance = { yaw: 0, pitch: 0 },
   pivot = v(),
   target = v()
@@ -110,7 +118,12 @@ let aimed = 0,
   bodyYaw = 0,
   heading = 0,
   shuffle = 0,
-  sensitivity = 1
+  sensitivity = 1,
+  // Only in the yard. The first of each pair is what was asked for.
+  crouched = false,
+  duck = 0,
+  hurried = false,
+  sprint = 0
 // `lockWorks` is null until the browser answers the first request.
 let locked = false,
   lockWorks = null,
@@ -179,10 +192,25 @@ function changeWeapon(id, announce = true) {
   }
   needPose = true
 }
+// Who is on the scene. The yard has nobody yet.
+function cast() {
+  npc = here === hangar && training !== 'dummies'
+  armed = here === hangar && training === 'armed'
+}
+// The yard is only built when someone first looks at it.
+function travel(id) {
+  const to = id === 'attack' ? (yard ??= makeYard()) : hangar
+  if (here === to) return
+  moveTo(to, to === hangar)
+  cast()
+  document.body.classList.toggle('outside', to === yard)
+  $('spot').textContent = here.name
+  reset()
+}
 function mode(id) {
-  if ($(id).getAttribute('aria-pressed') === 'true') return
-  npc = id !== 'dummies'
-  armed = id === 'armed'
+  if (training === id || here !== hangar) return
+  training = id
+  cast()
   describeMode(id)
   reset()
   notify(MODES[id].name, 1.35)
@@ -265,7 +293,7 @@ function reset() {
     b.o.material.dispose()
   })
   bullets.length = 0
-  player.set(0, 1.64, 5)
+  player.copy(here.start)
   setCamera(false)
   frameScene()
   shotAge = 10
@@ -357,7 +385,7 @@ function closeMenu() {
 function play() {
   enableSound()
   reset()
-  notify('Galpão 07 · ' + $('where').textContent, 1.35)
+  notify(here === yard ? here.name : 'Galpão 07 · ' + $('where').textContent, 1.35)
   closeMenu()
 }
 function leave() {
@@ -381,12 +409,13 @@ function changeSound() {
     sound('click')
   }
 }
+const low = () => sink(duck, aimed, walk)
 const worldPoint = (node) => node.getWorldPosition(v())
 // The barrel can poke through a crate the player is leaning on, or the
 // target can be closer than the muzzle. Fire from the chest in both cases.
 function muzzle(end) {
   const tip = worldPoint(barrelTip),
-    chest = v(player.x, 1.45, player.z)
+    chest = v(player.x, 1.45 - low(), player.z)
   const reach = tip.distanceTo(chest)
   if (end.distanceTo(chest) < reach + 0.05) return chest
   sweep.set(chest, tip.clone().sub(chest).normalize())
@@ -419,7 +448,7 @@ function shoot(automatic = false) {
   // Nothing between the camera and the player's shoulder can be hit.
   if (!look.free) ray.ray.origin.copy(pivot)
   const initial = hitTest(ray),
-    end = initial?.point || ray.ray.at(34, v())
+    end = initial?.point || ray.ray.at(here.reach, v())
   const start = look.free ? ray.ray.at(0.086, v()) : muzzle(end)
   const forward = end.clone().sub(start).normalize()
   const side = v(1, 0, 0).applyQuaternion(camera.quaternion)
@@ -486,7 +515,7 @@ function updateProjectiles(delta) {
       if (b.gun.pellets === 1 || h.obj?.target || !infoEnd) showInfo(h, b)
       if (first && downCount() === 3 && !paused) notify('3 alvos derrubados · Reinicie para repetir', 3)
     }
-    if (h || b.age > 0.24) {
+    if (h || b.age > here.flight) {
       b.o.removeFromParent()
       b.o.material.dispose()
       bullets.splice(i, 1)
@@ -503,7 +532,18 @@ function tick(delta) {
   const forward = +keys.has('KeyW') - keys.has('KeyS') - stick.y,
     right = +keys.has('KeyD') - keys.has('KeyA') + stick.x
   if (!look.free) {
-    const top = mix(WALK, AIM_WALK, aimed),
+    const raising = zoomGoal > 0 || held || queued,
+      going = Math.hypot(forward, right) > 0.3
+    const hurry = hurried || keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const dash = !!here.open && hurry && going && !raising && !reload
+    if (dash) {
+      setCrouch(false)
+      // The weapon comes down at once after a shot.
+      raise = 0
+    }
+    sprint = mix(sprint, +dash, 1 - Math.exp(-delta * 7))
+    duck = mix(duck, +crouched, 1 - Math.exp(-delta * 10))
+    const top = mix(mix(mix(WALK, AIM_WALK, aimed), RUN, sprint), CROUCH, duck),
       n = Math.max(1, Math.hypot(forward, right)),
       from = player.clone()
     player.x += ((right * Math.cos(look.yaw) - forward * Math.sin(look.yaw)) * delta * top) / n
@@ -533,11 +573,21 @@ function tick(delta) {
 }
 // Opening view, with the first character under the crosshair.
 function frameScene() {
-  Object.assign(look, facing(player, START, aspect), { distance: 2.6 })
+  Object.assign(look, facing(player, here.focus, aspect), { distance: 2.6 })
   bodyYaw = heading = look.yaw
-  aimed = raise = shuffle = 0
+  aimed = raise = shuffle = duck = sprint = 0
+  setCrouch(false)
+  setHurry(false)
   queued = false
   resetShoulder()
+}
+function setCrouch(on) {
+  crouched = on && !!here.open
+  $('duckTouch').classList.toggle('active', crouched)
+}
+function setHurry(on) {
+  hurried = on
+  $('runTouch').classList.toggle('active', on)
 }
 function setCamera(free) {
   if (free && !look.free) eyes.copy(camera.position)
@@ -563,6 +613,7 @@ function recentre() {
   look.distance = 2.6
 }
 function toggleCamera() {
+  if (here.open) return
   setCamera(!look.free)
   if (!paused) notify(look.free ? 'Câmera livre · WASD para voar' : 'Câmera no ombro', 1.45)
 }
@@ -616,7 +667,7 @@ function moveCamera(d) {
     const delta = v(x, 0, z).applyEuler(new T.Euler(look.pitch, look.yaw, 0, 'YXZ'))
     delta.y += y
     eyes.addScaledVector(delta.clampLength(0, 1), 3.27 * d)
-    eyes.clamp(v(-7.11, 0.22, -8.8), v(7.11, 6.66, 9.12))
+    eyes.clamp(...here.air)
     needPose = true
   }
 }
@@ -624,8 +675,9 @@ function moveCamera(d) {
 function titleView(portrait) {
   const drift = Math.sin(t * 0.17)
   camera.fov = 45 + portrait * 22
-  camera.position.set(-1.75 + drift * 0.3, 1.52 + 0.05 * Math.sin(t * 0.23), 7)
-  camera.lookAt(0.75 + drift * 0.12, 1.2, 0)
+  const [eye, toward] = here.title
+  camera.position.set(eye.x + drift * 0.3, eye.y + 0.05 * Math.sin(t * 0.23), eye.z)
+  camera.lookAt(toward.x + drift * 0.12, toward.y, toward.z)
 }
 function updateView(delta) {
   zoom = mix(zoom, zoomGoal, 1 - Math.exp(-delta * 13))
@@ -648,7 +700,16 @@ function updateView(delta) {
     stance.pitch = look.pitch
     camera.fov = (49 + portrait * 22) * (1 - 0.22 * zoom) - kick * 0.47
     pivot.copy(
-      orbit(camera, player, look.yaw, look.pitch, mix(look.distance, 1.3, zoom), aspect, delta),
+      orbit(
+        camera,
+        player,
+        look.yaw,
+        look.pitch,
+        mix(look.distance, 1.3, zoom),
+        aspect,
+        delta,
+        0.6 * low(),
+      ),
     )
     camera.position.y += Math.sin(step * 2) * 0.006 * walk
   }
@@ -663,7 +724,7 @@ function updateView(delta) {
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
   if (!look.free) target.copy(pivot).addScaledVector(camera.getWorldDirection(v()), 9)
-  dust(t)
+  here.drift(t)
   // Aiming squares the figure with the camera. Otherwise it faces where it
   // walks and the camera is free to circle around it.
   const before = bodyYaw
@@ -686,6 +747,7 @@ function updateView(delta) {
     loading: load,
     t,
     blast,
+    duck,
   })
   // In a tight corner the camera can end up inside the player's head.
   const { x, z } = camera.position
@@ -728,6 +790,7 @@ function frame(now) {
     targets.some((a) => a.human && a.hp > 0 && (a.fallen || armed)) ||
     reload > 0 ||
     walk > 0.02 ||
+    Math.abs(duck - crouched) > 0.003 ||
     queued ||
     (aimed > 0 && aimed < 1) ||
     (zoom !== zoomGoal && Math.abs(zoom - zoomGoal) > 0.003)
@@ -764,7 +827,7 @@ function controls() {
   on('reset', reset)
   on('settings', () => options('options'))
   on('openMenu', () => openMenu('pause'))
-  initMenu({
+  initMenu(travel, {
     play,
     resume: closeMenu,
     restart: () => {
@@ -801,6 +864,14 @@ function controls() {
   on('screen', fullscreen)
   on('reloadTouch', reloadWeapon)
   on('zoomTouch', () => setZoom(1 - zoomGoal))
+  on('duckTouch', () => {
+    setHurry(false)
+    setCrouch(!crouched)
+  })
+  on('runTouch', () => {
+    setHurry(!hurried)
+    if (hurried) setCrouch(false)
+  })
   const fireBtn = $('fireTouch')
   function stopFire() {
     firePointer = null
@@ -944,13 +1015,14 @@ function controls() {
     keys.add(e.code)
     switch (e.code) {
       case 'KeyC':
-        toggleCamera()
+        if (here.open) setCrouch(!crouched)
+        else toggleCamera()
         break
       case 'Home':
         recentre()
         break
       case 'KeyN':
-        mode(armed ? 'dummies' : npc ? 'armed' : 'people')
+        mode({ dummies: 'people', people: 'armed', armed: 'dummies' }[training])
         break
       case 'KeyQ':
         changeWeapon((weapon + 1) % weapons.length)
@@ -1008,7 +1080,7 @@ function controls() {
 }
 async function start() {
   await Promise.all([ready, document.fonts.load('800 100px Cond'), document.fonts.ready])
-  makeHangar()
+  hangar = makeHangar()
   createPlayer()
   initPhysics(land)
   createMeters()

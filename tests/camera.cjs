@@ -7,8 +7,9 @@ const source = buildSync({
     contents: `
   export * from './shoulder.js'
   export {pose,createPlayer,boots,cadence,wrap} from './player.js'
-  export {initPhysics,resetPhysics,resolvePlayerCollision,PLAYER_BOUNDS,targets} from './physics.js'
+  export {initPhysics,resetPhysics,resolvePlayerCollision,targets} from './physics.js'
   export {makeHangar,solids,screens,barricades,movables} from './hangar.js'
+  export {here} from './place.js'
   export {v,T,camera} from './engine.js'
 `,
     resolveDir: require('node:path').resolve('src'),
@@ -44,7 +45,7 @@ for (const armed of [false, true]) {
   m.resetPhysics(true, armed)
   const boxes = [...m.solids, ...m.screens]
   if (armed) for (const b of m.barricades) boxes.push({ ...b, y: b.h / 2 })
-  const { minX, maxX, minZ, maxZ } = m.PLAYER_BOUNDS
+  const { minX, maxX, minZ, maxZ } = m.here.floor
   for (let i = 0; i < 260; i++) {
     const at = v(minX + Math.random() * (maxX - minX), 1.64, minZ + Math.random() * (maxZ - minZ))
     for (let k = 0; k < 4; k++) m.resolvePlayerCollision(at)

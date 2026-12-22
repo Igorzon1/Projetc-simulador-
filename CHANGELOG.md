@@ -4,9 +4,18 @@ O código importado para este repositório começa na versão 6. As entradas ant
 
 ## v7 (em desenvolvimento) · Câmera livre e quedas pelo ponto do tiro
 
+### Pátio de cargas (prévia do Ataque)
+
+- Novo cenário ao ar livre, no fim da tarde, atrás do Galpão 07: contêineres (um deles aberto para atravessar), caminhão baú, empilhadeira, barreiras de concreto, bobina, manilhas, caixas e barris. O portão e duas entradas laterais já estão prontos para a chegada dos inimigos, que ainda não existem.
+- No pátio, **Shift** corre e **C** agacha. Agachado, o corpo cabe atrás das barreiras. Ao mirar, o personagem sobe o bastante para atirar por cima. Correr abaixa a arma e levanta quem está agachado. No celular há um botão para cada um.
+- O pátio não tem câmera livre nem troca de alvos. O Treino no Galpão 07 continua igual, com os mesmos controles, e os armados seguem sem atirar.
+- O pátio só é montado quando alguém o escolhe no menu. Ao trocar de lugar, os corpos do outro cenário saem da física.
+- Cada disparo consulta apenas os trechos do cenário por onde passa. O resultado é o mesmo, com menos trabalho por projétil.
+- Novo teste `tests/yard.cjs`. O teste do navegador passou a percorrer o pátio no computador e no celular simulado.
+
 ### Menu
 
-- O jogo abre em uma tela inicial, com o Galpão 07 em movimento ao fundo. **Treino** reúne Manequins, NPCs e Armados. **Ataque** aparece como "Em breve" e ainda não pode ser jogado.
+- O jogo abre em uma tela inicial, com o cenário escolhido em movimento ao fundo. **Treino** reúne Manequins, NPCs e Armados. **Ataque** abre a prévia do Pátio de cargas.
 - **Esc** ou o botão **Menu** param a cena e abrem o menu de pausa, com Continuar, Reiniciar, Ajustes, Como jogar e Menu inicial. **Espaço** continua pausando sem menu, com câmera livre e avanço por passo.
 - A barra do topo ficou só com Câmera, Ajustes, Reiniciar e Menu. A troca de modo, o som, a tela cheia e a ajuda passaram para o menu. As teclas continuam as mesmas.
 - O painel **Física** passou a se chamar **Ajustes**.

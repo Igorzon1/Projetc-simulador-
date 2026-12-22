@@ -10,7 +10,7 @@ Simulador 3D em terceira pessoa para observar como a direção do impacto, a pos
 
 Baixe [o HTML completo](https://raw.githubusercontent.com/Igorzon1/Projetc-simulador-/main/dist/index.html), salve como `index.html` e abra o arquivo em um navegador com WebGL 2 e aceleração gráfica. Se o navegador mostrar o código, use **Salvar como**. Também é possível baixar o ZIP do repositório, extraí-lo e abrir [dist/index.html](dist/index.html). O jogo funciona offline.
 
-O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. O modo **Ataque**, com inimigos que atiram, aparece como "Em breve" e ainda não pode ser jogado.
+O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. O **Ataque** está em prévia: **Explorar** abre o **Pátio de cargas**, onde você anda, corre, agacha e atira. Os inimigos que atiram ainda não chegaram.
 
 | Modo do Treino | Experimente |
 | --- | --- |
@@ -62,9 +62,10 @@ O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada compor
 | Clique esquerdo | Levantar a arma e disparar. Segure para uma rajada com a carabina. |
 | Segurar o botão direito | Levantar a arma e aproximar a câmera do ombro |
 | Roda do mouse | Afastar ou aproximar a câmera (zoom na câmera livre) |
-| C | Alternar entre câmera no ombro e câmera livre |
+| C | No galpão, alternar entre câmera no ombro e câmera livre. No pátio, agachar ou levantar. |
+| Shift | Correr no pátio, segurando junto com a direção |
 | Home | Voltar a câmera para trás do personagem |
-| W, A, S, D | Andar livremente pelo galpão (com colisão nas paredes e obstáculos) ou deslocar a câmera livre |
+| W, A, S, D | Andar livremente pelo cenário (com colisão nas paredes e obstáculos) ou deslocar a câmera livre |
 | E, X | Subir e descer na câmera livre |
 | N | Alternar entre NPCs, Armados e Manequins, reiniciando o cenário |
 | Q ou clique no indicador da arma | Trocar de arma |
@@ -77,7 +78,7 @@ O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada compor
 | P ou H | Abrir os **Ajustes** para mudar a física, a sensibilidade da câmera e a qualidade da imagem ou consultar a ajuda |
 | M ou F | Alternar som ou tela cheia, quando disponível |
 
-No celular, o botão de menu fica no canto de cima. Arraste na cena para girar a câmera e a mira fixa no centro da tela. Toque no botão **ATIRAR** à direita para disparar (segure com a carabina para rajada automática). Toque na arma para trocar. Use o controle circular para andar livremente pelo galpão, o ícone de câmera para mudar de visão e os demais botões à direita para mirar e recarregar.
+No celular, o botão de menu fica no canto de cima. Arraste na cena para girar a câmera e a mira fixa no centro da tela. Toque no botão **ATIRAR** à direita para disparar (segure com a carabina para rajada automática). Toque na arma para trocar. Use o controle circular para andar livremente pelo galpão, o ícone de câmera para mudar de visão e os demais botões à direita para mirar e recarregar. No pátio há mais dois botões: correr e agachar.
 
 ## Créditos
 

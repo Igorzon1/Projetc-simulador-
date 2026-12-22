@@ -719,8 +719,15 @@ const turned = (x, y, z = 0) => new T.Quaternion().setFromEuler(new T.Euler(x, y
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 // Half the distance a boot covers while planted, and the phase speed that
 // keeps it still on the floor at that pace.
-const stride = (pace) => (0.16 + 0.085 * pace) * Math.min(1, pace / 0.5)
-export const cadence = (pace) => (pace < 0.02 ? 0 : (pace * DUTY * PI) / stride(pace))
+// Running shortens the time on the ground until both boots are in the air.
+const jog = (pace) => ease((pace - 2.9) / 1.5)
+const duty = (pace) => mix(DUTY, 0.33, jog(pace))
+const stride = (pace) => mix(0.16 + 0.085 * pace, 0.47, jog(pace)) * Math.min(1, pace / 0.5)
+export const cadence = (pace) => (pace < 0.02 ? 0 : (pace * duty(pace) * PI) / stride(pace))
+// How far the body goes down behind cover. It comes up to aim over the top
+// and to move, so the camera and the shots ask for the same height.
+export const sink = (duck, aim, pace) =>
+  duck * mix(mix(0.53, 0.47, Math.min(1, pace / 1.2)), 0.16, ease(aim))
 
 const basis = new T.Matrix4()
 function place(bone, from, to, front) {
@@ -748,7 +755,21 @@ function chain(upper, lower, start, goal, a, b, pole, front) {
 
 // `yaw` turns the whole figure. `heading` is the direction of travel and
 // `look` the direction of the camera, both as world angles.
-export function pose({ at, yaw, look, target, aim, pace, step, heading, recoil, loading, t, blast }) {
+export function pose({
+  at,
+  yaw,
+  look,
+  target,
+  aim,
+  pace,
+  step,
+  heading,
+  recoil,
+  loading,
+  t,
+  blast,
+  duck = 0,
+}) {
   hero.position.set(at.x, 0, at.z)
   hero.rotation.y = yaw
   hero.updateMatrixWorld()
@@ -761,30 +782,42 @@ export function pose({ at, yaw, look, target, aim, pace, step, heading, recoil, 
     reach = stride(pace),
     raised = ease(aim),
     breath = Math.sin(t * 1.9)
-  const drop = 0.014 + 0.012 * raised + walk * (0.016 + 0.008 * pace + 0.014 * Math.cos(step * 2))
+  const run = jog(pace),
+    held = duty(pace),
+    // One knee on the ground, only while still and with the weapon down.
+    kneel = duck * (1 - walk) * (1 - raised)
+  const bounce = mix(0.014 * Math.cos(step * 2), 0.034 * Math.cos(step * 2 - 2.1), run)
+  const drop =
+    0.014 + 0.012 * raised + walk * (0.016 + 0.008 * pace + bounce) + 0.02 * run + sink(duck, aim, pace)
 
   // Legs. A planted boot travels back under the hip, then swings ahead.
   pelvis.position.set(0.012 * walk * Math.sin(step), 0.93 - drop, 0)
   pelvis.rotation.set(-0.03 * walk * straight, 0.11 * walk * Math.cos(step) * straight, 0)
   for (const { s, thigh, shin, boot } of legs) {
     const phase = (((step / (2 * PI) + (s < 0 ? 0.5 : 0)) % 1) + 1) % 1
-    const swing = phase > DUTY ? (phase - DUTY) / (1 - DUTY) : 0
-    const along = swing ? 2 * ease(swing) - 1 : 1 - (2 * phase) / DUTY
-    const lift = Math.sin(PI * swing)
-    const heel = swing ? 1 - ease(swing * 1.7) : ease((phase / DUTY - 0.62) / 0.38)
+    const swing = phase > held ? (phase - held) / (1 - held) : 0
+    const along = swing ? 2 * ease(swing) - 1 : 1 - (2 * phase) / held
+    // A runner's heel comes up behind before the knee drives forward.
+    const lift = Math.sin(PI * (run ? Math.pow(swing, 1 - 0.3 * run) : swing)) * (1 + 0.7 * run)
+    const heel = swing ? 1 - ease(swing * 1.7) : ease((phase / held - 0.62) / 0.38)
     const hip = v(s * 0.1, 0.86 - drop, 0).add(v(pelvis.position.x, 0, 0))
     const ankle = v(
       s * mix(mix(0.135, 0.165, raised), 0.095, walk * Math.abs(straight)),
       ANKLE + walk * (lift * (0.05 + 0.03 * pace) + 0.05 * heel * Math.max(0, straight)),
       s * mix(0.03, 0.12, raised) * (1 - 0.7 * walk * Math.abs(straight)),
     ).addScaledVector(travel, along * reach)
-    const end = chain(thigh, shin, hip, ankle, THIGH, SHIN, v(s * 0.16, 0, -1), v(0, 0, 1))
+    ankle.add(s > 0 ? v(0, 0.045, 0.31).multiplyScalar(kneel) : v(0.01, 0, -0.27).multiplyScalar(kneel))
+    const bend = v(s * 0.16, 0, -1)
+    if (s > 0) bend.lerp(v(0.12, -1, -0.3), kneel)
+    const end = chain(thigh, shin, hip, ankle, THIGH, SHIN, bend, v(0, 0, 1))
     boot.position.copy(end)
     boot.quaternion.copy(
       turned(
         walk *
           straight *
-          (-0.62 * heel + 0.24 * (swing ? ease((swing - 0.5) * 2) : 1 - ease(phase * 7))),
+          (-0.62 * heel * (1 + 0.5 * run) +
+            0.24 * (swing ? ease((swing - 0.5) * 2) : 1 - ease(phase * 7))) -
+          (s > 0 ? 0.95 * kneel : 0),
         -s * mix(0.17, 0.05, walk),
       ),
     )
@@ -796,11 +829,13 @@ export function pose({ at, yaw, look, target, aim, pace, step, heading, recoil, 
   spine.quaternion.copy(
     turned(
       -0.025 -
-        0.028 * pace * straight * (1 - 0.5 * raised) +
+        0.028 * pace * straight * (1 - 0.5 * raised) -
+        0.1 * run -
+        duck * mix(0.6, 0.16, raised) +
         raised * (look.pitch * 0.3 - 0.05) +
         0.035 * recoil -
         0.05 * loading,
-      -0.36 * raised - 0.09 * walk * Math.cos(step) * straight * (1 - raised),
+      -0.36 * raised - (0.09 + 0.1 * run) * walk * Math.cos(step) * straight * (1 - raised),
       0.018 * walk * Math.sin(step),
     ),
   )
@@ -842,6 +877,15 @@ export function pose({ at, yaw, look, target, aim, pace, step, heading, recoil, 
   const rest = long
     ? v(0.11, 1.16 - drop + 0.012 * walk * Math.sin(step * 2), -0.21)
     : v(0.272, 0.838 - drop + 0.02 * Math.abs(swingArm), -0.05 + swingArm)
+  // Crouched, the weapon is kept ready in front of the chest. Running, the
+  // elbows bend and the arms pump against the legs.
+  const pump = 0.2 * Math.cos(step)
+  if (long) rest.add(v(0, -0.03 * duck, -0.14 * duck + 0.05 * run * Math.sin(step)))
+  else {
+    rest.lerp(v(0.15, 1.2 - drop, -0.4), duck)
+    rest.lerp(v(0.235, 1.07 - drop - 0.5 * pump, -0.16 + pump), run)
+    lowered.slerp(turned(-0.42, 0.3, 0), duck).slerp(turned(-0.25 - pump, 0.1, 0), run)
+  }
   const hold = (long ? v(0.15, 0.03, -0.31) : v(0.19, 0.035, -0.5)).applyQuaternion(aimed).add(centre)
   gun.position.lerpVectors(rest, hold, raised)
   // Swing out in front of the thigh instead of cutting through the vest.
@@ -863,8 +907,13 @@ export function pose({ at, yaw, look, target, aim, pace, step, heading, recoil, 
     const wrist = (s > 0 ? grip.right : grip.left).clone()
     if (s < 0) wrist.lerp(long ? v(-0.03, -0.06, -0.1) : v(-0.03, -0.12, 0.03), loading)
     wrist.applyMatrix4(gun.matrix)
-    if (s < 0) wrist.lerpVectors(v(-0.285, 0.868 - drop, -0.035 - swingArm), wrist.clone(), both)
-    const bent = s > 0 ? Math.max(raised, +long, loading) : both
+    if (s < 0) {
+      const free = v(-0.285, 0.868 - drop, -0.035 - swingArm)
+      free.lerp(v(-0.17, 1.03 - drop, -0.36), duck * (1 - 0.4 * walk))
+      free.lerp(v(-0.225, 1.08 - drop + 0.5 * pump, -0.18 - pump), run)
+      wrist.lerpVectors(free, wrist.clone(), both)
+    }
+    const bent = s > 0 ? Math.max(raised, +long, loading, 0.7 * duck) : both
     const pole = v(s * 0.35, -0.12, 1).lerp(v(s * 0.72, -1, 0.22), bent)
     chain(upper, fore, shoulders[s], wrist, UPPER, FORE, pole, v(0, 0, 1).lerp(v(0, 1, 0.3), bent))
   }

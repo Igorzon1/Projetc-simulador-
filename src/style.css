@@ -1418,3 +1418,31 @@ input:checked:after {
     margin-top: 10px;
   }
 }
+/* The yard has no training targets and no free camera. */
+.outside :is(#where, #camera, #health, .camHint),
+body:not(.outside) .inYard {
+  display: none;
+}
+#spot {
+  text-transform: uppercase;
+}
+#where::before {
+  content: '· ';
+}
+.moves {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.touchpad .moves button.active {
+  background: var(--accent);
+}
+@media (pointer: coarse) and (max-width: 850px) {
+  /* Next to the stick there is no room left for two more in one row. */
+  .touchpad .moves {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 12px);
+    flex-direction: row;
+  }
+}
