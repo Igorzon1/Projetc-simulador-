@@ -4,6 +4,12 @@ O código importado para este repositório começa na versão 6. As entradas ant
 
 ## v7 (em desenvolvimento) · Câmera livre e quedas pelo ponto do tiro
 
+### Movimento no início da queda
+
+- Quando um acerto no tórax esgota a vida, os ombros recuam na direção do impacto antes de o quadril ceder. Os braços acompanham o giro em ritmos diferentes.
+- Um acerto central na cabeça transmite mais movimento à parte superior do tronco durante a passagem para a queda. Acertos laterais continuam permitindo passos de desequilíbrio.
+- O ajuste usa o movimento das articulações existentes. Dano, trajetória dos projéteis e cálculo de colisões permanecem iguais.
+
 ### Ataque: inimigos, vida e queda do jogador
 
 - Inimigos armados com carabina e escopeta entram pelo portão e pelas laterais. Correm até uma proteção, espiam, atiram em rajadas, recarregam e mudam de lugar. São no máximo quatro por vez, e só dois se expõem juntos. Um tiro no meio do corpo fere, mas não derruba a arma. Ela cai com um acerto firme no braço ou na mão, com um ferimento grave na parte de cima do corpo ou na queda. Quem perde a arma longa saca uma pistola, com uma mão só se o outro braço estiver ferido, e só foge se perder também a pistola.

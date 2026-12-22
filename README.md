@@ -14,7 +14,7 @@ O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. No **At
 
 | Modo do Treino | Experimente |
 | --- | --- |
-| **NPCs** | Em 0,5×, compare um tiro no meio da testa com um no lado da cabeça. Use **T** entre as tentativas e repita o mesmo ponto para ver as variações. |
+| **NPCs** | Em 0,5×, observe como os ombros e os braços reagem ao último acerto no tórax, antes de as pernas cederem. Use **T** e compare um acerto central na cabeça com um lateral. |
 | **Manequins** | Observe a resposta das articulações já no primeiro impacto. |
 | **Armados** | Dispare no piso. Os NPCs interrompem a patrulha, buscam abrigo e espiam por cima das barreiras. |
 
