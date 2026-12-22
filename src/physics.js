@@ -1,11 +1,19 @@
 import { startPatrol, incoming } from './patrol.js'
-import { longGun } from './longGun.js'
+import { longGun, handgun } from './longGun.js'
 import { balance } from './balance.js'
 import { captureGround, moveGround } from './ground.js'
 import { weapons } from './arsenal.js'
 import { read, decisive, foresee, jolt } from './stagger.js'
 import { addMuscle, tense, relax, weaken, pull } from './muscle.js'
-import { takeDamage, headwear, prepareWardrobe, resetActor, animateActor, wound } from './people.js'
+import {
+  takeDamage,
+  headwear,
+  prepareWardrobe,
+  resetActor,
+  animateActor,
+  wound,
+  gripSide,
+} from './people.js'
 import * as C from 'cannon-es'
 import {
   T,
@@ -23,12 +31,15 @@ import {
   cast,
   batch,
   shadow,
+  blob,
   PI,
   half,
   clamp,
 } from './engine.js'
 import { here, enter } from './place.js'
+import { Solver, idle } from './solver.js'
 export const sim = new C.World({ gravity: new C.Vec3(0, -9.81, 0), allowSleep: true })
+sim.solver = new Solver()
 sim.solver.iterations = 25
 sim.broadphase = new C.SAPBroadphase(sim)
 sim.defaultContactMaterial.friction = 0.59
@@ -88,6 +99,7 @@ function hinge(a, b, point, axis, angle, twist = 0.2) {
     refB = B.vectorToLocalFrame(tangent)
   const update = link.update.bind(link)
   link.update = () => {
+    if (idle(A, B)) return
     update()
     A.vectorToWorldFrame(refA, link.twistEquation.axisA)
     B.vectorToWorldFrame(refB, link.twistEquation.axisB)
@@ -124,6 +136,7 @@ function flex(a, b, point, rot, knee) {
   link.equations.push(stop)
   const update = link.update.bind(link)
   link.update = () => {
+    if (idle(A, B)) return
     update()
     A.vectorToWorldFrame(ref, stop.axisA)
     B.vectorToWorldFrame(other, stop.axisB)
@@ -147,7 +160,8 @@ function register(o) {
   o.body = body
   o.start = body.position.clone()
   o.rotation = body.quaternion.clone()
-  o.sh = shadow(0, 0, w * 2.85 + 0.17, d * 2.79 + 0.17)
+  const [sw, sd] = [w * 2.85 + 0.17, d * 2.79 + 0.17]
+  o.sh = target ? blob(sw, sd) : shadow(0, 0, sw, sd)
   g.traverse((child) => {
     if (child.isMesh) lookup.set(child, o)
   })
@@ -160,8 +174,9 @@ function register(o) {
   body.sleep()
   return o
 }
-function dummy(x, z, turn, id) {
-  let target = { id, fallen: false, parts: [] }
+// `bare` leaves out everything that is drawn.
+function dummy(x, z, turn, id, { colors, bare } = {}) {
+  let target = { id, colors, bare, fallen: false, parts: [] }
   everyone.push(target)
   const rot = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), turn)
   target.rot = rot
@@ -174,7 +189,7 @@ function dummy(x, z, turn, id) {
     const g = group(world)
     g.position.copy(pos(X, Y, Z))
     g.quaternion.copy(rot).multiply(new T.Quaternion().setFromEuler(new T.Euler(pitch, 0, tilt)))
-    sculpt(g)
+    if (!bare) sculpt(g)
     return register({ name, g: cast(batch(g)), w, h, d, mass, target })
   }
   const head = segment('Cabeça', 0, 1.684, 0.028, 0.202, 0.255, 0.218, 4.7, (g) => {
@@ -410,7 +425,7 @@ function dummy(x, z, turn, id) {
   target.home = target.parts.map((o) =>
     o.g.position.clone().sub(target.origin).applyQuaternion(target.inv),
   )
-  const hat = headwear(id)
+  const hat = !bare && headwear(id, colors)
   if (hat) {
     target.hat = hat
     hat.owner = target
@@ -436,25 +451,27 @@ function dummy(x, z, turn, id) {
 }
 // A prop has no trigger or projectile logic. While held it follows the
 // hands. On release it becomes a separate rigid body with a central pivot.
-function weaponProp(a) {
-  const pump = a.id === 1
-  const offset = v(0, 0.042, pump ? -0.179 : -0.122)
+let pistol = null
+function weaponProp(a, small = false) {
+  const pump = a.id === 1 && !small
+  const offset = small ? v(0, 0.04, -0.07) : v(0, 0.042, pump ? -0.179 : -0.122)
   const g = new T.Group()
-  const model = longGun(pump)
+  const model = small ? (pistol ??= handgun()).clone() : longGun(pump)
   model.position.copy(offset).negate()
   g.add(model)
-  const d = pump ? 1.005 : 0.898
+  const d = small ? 0.21 : pump ? 1.005 : 0.898
   const prop = {
     carrier: a,
-    name: pump ? 'Escopeta' : 'Carabina',
+    name: small ? 'Pistola' : pump ? 'Escopeta' : 'Carabina',
+    small,
     g: cast(g),
     offset,
-    h: 0.19,
-    sh: shadow(0, 0, 0.77, 0.62),
+    h: small ? 0.14 : 0.19,
+    sh: small ? shadow(0, 0, 0.26, 0.24) : shadow(0, 0, 0.77, 0.62),
     loose: false,
     body: new C.Body({
-      mass: 3.22,
-      shape: new C.Box(V(0.04, 0.095, d * 0.5)),
+      mass: small ? 0.9 : 3.22,
+      shape: new C.Box(V(small ? 0.02 : 0.04, small ? 0.07 : 0.095, d * 0.5)),
       collisionFilterGroup: 8,
       collisionFilterMask: 1,
       angularDamping: 0.59,
@@ -473,7 +490,8 @@ function dropWeapon(a, direction, factor, direct) {
   const b = prop.body
   prop.loose = true
   a.patrol.disarmedAt = a.time
-  prop.sh.visible = true
+  // A pistol can be knocked away before it has left the hip.
+  prop.g.visible = prop.sh.visible = true
   b.position.copy(prop.g.position)
   b.quaternion.copy(prop.g.quaternion)
   b.aabbNeedsUpdate = true
@@ -484,6 +502,40 @@ function dropWeapon(a, direction, factor, direct) {
   sim.addBody(b)
   b.wakeUp()
   sync(prop)
+}
+// Whoever attacks and is left without the long weapon has a pistol at the
+// hip. The other one stays where it fell.
+export function drawSidearm(a) {
+  a.dropped = a.weapon
+  a.weapon = a.sidearm ??= weaponProp(a, true)
+  // The right one (-1) unless that arm is wounded.
+  a.weapon.side = a.arm === -1 ? 1 : -1
+  a.weapon.sh.visible = false
+  a.weapon.g.visible = false
+  world.add(a.weapon.g)
+}
+const ARMS = [7, 8, 9, 13, 14, 15]
+// What makes an attacker let go: a solid hit on an arm that holds the weapon,
+// or a grave wound high on the body. The training people drop it on any arm.
+function losesGrip(a, o, shot) {
+  if (a.collapse) return true
+  if (!a.patrol?.brain) return a.kind === 'arm'
+  const i = o.rigIndex
+  if (!ARMS.includes(i)) return i < 2 && (a.hp <= 15 || (a.hp <= 29 && Math.abs(shot.x) > 0.45))
+  // One hand is enough for the pistol.
+  if (a.weapon.small && (i < 10 ? -1 : 1) !== gripSide(a)) return false
+  return shot.edge < 0.85
+}
+// A bullet on the weapon itself, with nobody behind that point.
+function jar(a, point, direction, factor) {
+  const hands = a.weapon.small ? [gripSide(a) < 0 ? 9 : 15] : [9, 15]
+  if (hands.some((i) => a.parts[i].g.position.distanceTo(point) < 0.1))
+    return dropWeapon(a, direction, factor, true)
+  const p = a.patrol
+  p.kick = 2.2
+  p.aim *= 0.3
+  p.burst = 0
+  p.gap = Math.max(p.gap, 0.4)
 }
 export function initPhysics(onLand) {
   let ground = new C.Body({ mass: 0, shape: new C.Plane() })
@@ -502,11 +554,14 @@ export function initPhysics(onLand) {
   dummy(0, 0, 0, 0)
   dummy(-1.93, -2.93, 0.39, 1)
   dummy(2.218, -1.71, -0.49, 2)
-  for (const a of everyone) {
-    a.links = sim.constraints.filter((c) => c.bodyA.actor === a)
-    a.links.forEach((c) => sim.removeConstraint(c))
-  }
+  everyone.forEach(sideline)
   moveTo(here, true)
+}
+// Keeps the joints of someone who is not in the scene yet.
+function sideline(a) {
+  a.links = sim.constraints.filter((c) => c.bodyA.actor === a)
+  a.links.forEach((c) => sim.removeConstraint(c))
+  return a
 }
 // Bodies of a place are made the first time someone goes there.
 function furnish(p) {
@@ -539,6 +594,7 @@ function present(a, here) {
   if (here) a.links.forEach((c) => sim.addConstraint(c))
   else a.links.forEach((c) => sim.removeConstraint(c))
 }
+const CAST = 3
 // Leaves the active place and enters another, with or without the cast.
 export function moveTo(p, people) {
   resetPhysics()
@@ -549,7 +605,7 @@ export function moveTo(p, people) {
   if (!p.bodies) furnish(p)
   for (const b of [...p.bodies, ...p.movables.map((o) => o.body)]) sim.addBody(b)
   targets.length = 0
-  if (people) targets.push(...everyone)
+  if (people) targets.push(...everyone.slice(0, CAST))
   for (const a of targets) present(a, true)
   bodies = [...p.movables, ...targets.flatMap((a) => a.parts)]
   resetPhysics()
@@ -599,48 +655,189 @@ export function resetPhysics(human = false, armed = false) {
     t.origin.copy(t.spawn)
     t.rot.copy(t.bindRot)
     t.inv.copy(t.bindInv)
-    relax(t)
-    t.tip = t.landed = 0
-    resetActor(t, human || armed)
-    const weapon = t.weapon
-    if (weapon.loose) sim.removeBody(weapon.body)
-    weapon.loose = false
-    weapon.previous = null
-    weapon.sh.visible = false
-    weapon.g.removeFromParent()
+    stand(t, human || armed)
     if (armed) {
       startPatrol(t)
-      world.add(weapon.g)
+      world.add(t.weapon.g)
     }
-    t.heel = null
-    const hat = t.hat
-    if (!hat) continue
-    if (hat.loose) sim.removeBody(hat.body)
-    hat.loose = false
-    hat.sh.visible = false
-    hat.g.removeFromParent()
-    hat.g.position.set(0, hat.height, 0)
-    hat.g.quaternion.identity()
-    if (t.human) t.parts[0].g.add(hat.g)
   }
-  for (let o of bodies) {
-    let b = o.body
-    b.position.copy(o.start)
-    b.quaternion.copy(o.rotation)
-    b.velocity.setZero()
-    b.angularVelocity.setZero()
-    b.force.setZero()
-    b.torque.setZero()
-    b.aabbNeedsUpdate = true
-    if (o.target) {
-      b.type = C.Body.STATIC
-      b.invMass = 0
-    }
-    b.sleep()
-    sync(o)
-  }
+  bodies.forEach(settle)
   updateActors(0)
   sim.broadphase.dirty = true
+}
+// Back on their feet, unhurt, with the hat on and nothing in the hands.
+function stand(t, human) {
+  relax(t)
+  t.tip = t.landed = 0
+  resetActor(t, human)
+  putAway(t.weapon)
+  if (t.dropped) {
+    putAway((t.weapon = t.dropped))
+    t.dropped = null
+  }
+  t.heel = null
+  const hat = t.hat
+  if (!hat) return
+  if (hat.loose) sim.removeBody(hat.body)
+  hat.loose = false
+  hat.sh.visible = false
+  hat.g.removeFromParent()
+  hat.g.position.set(0, hat.height, 0)
+  hat.g.quaternion.identity()
+  if (t.human) t.parts[0].g.add(hat.g)
+}
+function putAway(weapon) {
+  if (weapon.loose) sim.removeBody(weapon.body)
+  weapon.loose = false
+  weapon.previous = null
+  weapon.sh.visible = false
+  weapon.g.removeFromParent()
+}
+function settle(o) {
+  let b = o.body
+  b.position.copy(o.start)
+  b.quaternion.copy(o.rotation)
+  b.velocity.setZero()
+  b.angularVelocity.setZero()
+  b.force.setZero()
+  b.torque.setZero()
+  b.aabbNeedsUpdate = true
+  if (o.target) {
+    b.type = C.Body.STATIC
+    b.invMass = 0
+  }
+  b.sleep()
+  sync(o)
+}
+// One person walks into the scene, or is taken out of it. `ready` gives them
+// something to do before the first pose.
+export function arrive(a, at, yaw, ready) {
+  dismiss(a)
+  targets.push(a)
+  bodies.push(...a.parts)
+  present(a, true)
+  a.origin.copy(at).setY(0)
+  a.rot.setFromAxisAngle(v(0, 1, 0), yaw)
+  a.inv.copy(a.rot).invert()
+  stand(a, true)
+  a.parts.forEach(settle)
+  if (ready) ready(a)
+  if (a.patrol && !a.weapon.loose) world.add(a.weapon.g)
+  a.gravity = Math.abs(sim.gravity.y)
+  animateActor(a, 0)
+  for (const o of a.parts) sync(o)
+  sim.broadphase.dirty = true
+  return a
+}
+export function dismiss(a) {
+  const i = targets.indexOf(a)
+  if (i < 0) return
+  stand(a, true)
+  present(a, false)
+  targets.splice(i, 1)
+  bodies = bodies.filter((o) => o.target !== a)
+}
+// Those who only come to the yard: the first three also stand in the
+// warehouse, the others are made the first time they are needed.
+const OUTFITS = [
+  { id: 0, colors: { top: 0x5a6b46, trim: 0x39452c, pants: 0x4a4238, skin: 0x8d5a3b, hair: 0x1d1613 } },
+  { id: 2, colors: { top: 0x8c3b34, trim: 0x2f3d4d, pants: 0x3b3a36, skin: 0xd09a72, hair: 0x6b4a2c } },
+  { id: 1, colors: { top: 0x54607a, trim: 0x2b3242, pants: 0x2f3236, skin: 0xc08a63, hair: 0x2a1f1a } },
+]
+export function squadOf(n) {
+  while (everyone.length < n) {
+    const { id, colors } = OUTFITS[(everyone.length - CAST) % OUTFITS.length]
+    offstage(sideline(dummy(0, 0, 0, id, { colors })))
+  }
+  return everyone.slice(0, n)
+}
+function offstage(a) {
+  for (const o of a.parts) {
+    o.g.removeFromParent()
+    sim.removeBody(o.body)
+    o.sh.visible = false
+  }
+  a.weapon.sh.visible = false
+  if (a.hat) a.hat.sh.visible = false
+  return a
+}
+// Someone wounded on the ground runs out of strength.
+export function expire(a) {
+  a.hp = 0
+  if (!a.ground) return
+  a.ground = null
+  activate(a)
+}
+// Bodies that are in the way go into the floor.
+export function sinkInto(a, depth) {
+  for (const o of a.parts) {
+    const b = o.body
+    b.type = C.Body.STATIC
+    b.invMass = 0
+    b.position.y -= depth
+    b.aabbNeedsUpdate = true
+    sync(o)
+  }
+  sim.broadphase.dirty = true
+}
+// The bones behind the player's own fall. Only the weapon that drops from
+// the hands is drawn.
+let double = null
+function standIn() {
+  const a = offstage(sideline(dummy(0, 0, 0, 0, { bare: true })))
+  everyone.splice(everyone.indexOf(a), 1)
+  // By number of the weapon. The pistol stays in the hand.
+  a.kit = [null, a.weapon, weaponProp({ id: 1 })]
+  a.kit[2].carrier = a
+  a.kit[2].sh.visible = false
+  return a
+}
+// What someone wears and carries, the pistol included, and what falls from the
+// hands of the player. Made ahead of time so nothing stops in a fight.
+export function belongings(a) {
+  a.sidearm ??= weaponProp(a, true)
+  a.sidearm.sh.visible = false
+  return [...a.parts, a.weapon, a.sidearm, a.hat].filter(Boolean).map((o) => o.g)
+}
+export function spareKit() {
+  double ??= standIn()
+  return [double.kit[1].g, double.kit[2].g]
+}
+export function dismissPlayer() {
+  if (double) dismiss(double)
+}
+// Takes over from the player on foot. `pace` is the speed it was moving at,
+// `held` the weapon in the hands, `hit` and `direction` the last bullet.
+export function dropPlayer({ at, yaw, duck, pace, held, hit, direction }) {
+  const a = (double ??= standIn())
+  dismiss(a)
+  a.weapon = a.kit[held.id] || a.kit[1]
+  arrive(a, at, yaw + PI, () => {
+    // Only what the pose reads. Nobody walks with this one.
+    a.patrol = { posed: true, recovering: true, duck, walk: 0, weaving: 0, bob: 0, peek: 0, aim: 0 }
+    a.weapon.loose = true
+  })
+  a.hp = 1
+  a.pace = pace.clone()
+  if (held.id) {
+    const { g, offset } = a.weapon
+    a.weapon.loose = false
+    g.quaternion.copy(held.turn)
+    g.position.copy(offset).applyQuaternion(held.turn).add(held.at)
+    world.add(g)
+  } else a.weapon.sh.visible = false
+  // The part of the body closest to where the bullet passed.
+  const wanted = { head: [0], body: [1, 2, 3], leg: [4, 5, 10, 11] }[hit.part]
+  let o = null
+  for (const i of wanted) {
+    const d = a.parts[i].g.position.distanceTo(hit.point)
+    if (!o || d < o.d) o = { d, part: a.parts[i] }
+  }
+  const { part } = o
+  const point = hit.point.clone()
+  point.y = clamp(point.y, part.g.position.y - part.h * 0.4, part.g.position.y + part.h * 0.4)
+  applyHit({ obj: part, point, normal: direction.clone().negate() }, direction, 1, 100)
+  return a
 }
 export function updateActors(dt) {
   for (const a of targets) {
@@ -657,7 +854,8 @@ export function updateActors(dt) {
 }
 export function alertActors(source = v(0, 1.64, 5)) {
   for (const a of targets) {
-    if (!a.human || a.fallen) continue
+    // Whoever attacks minds the shots in enemy.js.
+    if (!a.human || a.fallen || a.patrol?.brain) continue
     incoming(a, source)
     if (a.alert > 0.85 && a.since > 0.8) a.alert = 0
   }
@@ -752,6 +950,8 @@ export function stepPhysics(dt) {
       }
     }
     if (!a.collapse) continue
+    // Someone who falls while running keeps going for a moment.
+    if (a.pace) a.origin.addScaledVector(a.pace, dt)
     animateActor(a, dt)
     for (const o of a.parts) sync(o)
     sim.broadphase.dirty = true
@@ -787,7 +987,10 @@ export function stepPhysics(dt) {
       a.quiet = 0
     }
   }
-  for (const { weapon } of targets) if (weapon.loose) sync(weapon)
+  for (const { weapon, dropped } of targets) {
+    if (weapon.loose) sync(weapon)
+    if (dropped) sync(dropped)
+  }
   for (const { hat } of targets)
     if (hat?.loose) {
       if (sim.time > hat.clearAt) hat.body.collisionFilterMask = -1
@@ -812,19 +1015,94 @@ export function stepPhysics(dt) {
       supportGround(a)
   }
 }
-export function hitTest(ray) {
-  world.updateMatrixWorld()
-  const objects = [...bodies.map((o) => o.g), ...here.statics]
-  for (const wall of here.barricades) if (wall.g.visible) objects.push(wall.g)
-  for (const actor of targets) if (actor.patrol) objects.push(actor.weapon.g)
-  for (const { hat } of targets) if (hat?.loose) objects.push(hat.g)
-  const h = ray.intersectObjects(objects, true)[0]
-  if (!h) return null
-  let node = h.object
+function owner(node) {
   while (node && !lookup.has(node)) node = node.parent
-  const obj = lookup.get(node)
+  return lookup.get(node)
+}
+// The weapon and the forearms cross in front of the chest. For those who
+// attack, a shot at the middle of the body goes through to the body.
+function behind(hits, direction) {
+  const h = hits[0],
+    obj = owner(h.object)
+  const held = obj?.carrier && !obj.loose,
+    a = held ? obj.carrier : ARMS.includes(obj?.rigIndex) && obj.target
+  if (!a || !a.patrol?.brain || a.fallen) return [h, obj]
+  let arm = held ? null : [h, obj]
+  for (const next of hits) {
+    if (next.distance > h.distance + 0.5) break
+    const o = owner(next.object)
+    if (o?.target !== a) continue
+    if (ARMS.includes(o.rigIndex)) arm ??= [next, o]
+    else if (!arm || o.rigIndex > 3 || read(o, next, direction).edge < 0.8) return [next, o]
+  }
+  return arm || [h, obj]
+}
+// How far from the middle of its group each thing reaches. Nothing moves
+// inside of the groups, so once is enough.
+const extents = new WeakMap(),
+  middle = v()
+function extent(o, m) {
+  o.updateMatrix()
+  const own = m.clone().multiply(o.matrix)
+  let r = 0
+  if (o.isMesh) {
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
+    const { center, radius } = o.geometry.boundingSphere
+    r = middle.copy(center).applyMatrix4(own).length() + radius * own.getMaxScaleOnAxis()
+  }
+  for (const child of o.children) r = Math.max(r, extent(child, own))
+  return r
+}
+const still = new T.Matrix4()
+function within(ray, g) {
+  let reach = 0.02
+  for (const child of g.children) {
+    if (!extents.has(child)) extents.set(child, extent(child, still) + 0.02)
+    reach = Math.max(reach, extents.get(child))
+  }
+  const { origin, direction } = ray.ray,
+    along = clamp(middle.subVectors(g.position, origin).dot(direction), 0, ray.far)
+  return middle.addScaledVector(direction, -along).lengthSq() < reach * reach
+}
+// Whether the ray passes through the box around a piece of the scenery.
+const way = new T.Box3(),
+  end = v()
+function crosses(ray, { area }) {
+  return !area || (ray.far < 1e4 ? way.intersectsBox(area) : ray.ray.intersectsBox(area))
+}
+// Without `people` only the scenery and the loose cargo count.
+export function hitTest(ray, people = true) {
+  const objects = (people ? bodies : here.movables).map((o) => o.g)
+  for (const wall of here.barricades) if (wall.g.visible) objects.push(wall.g)
+  if (people) {
+    for (const { patrol, weapon, dropped } of targets) {
+      if (patrol && weapon.g.visible) objects.push(weapon.g)
+      if (dropped) objects.push(dropped.g)
+    }
+    for (const { hat } of targets) if (hat?.loose) objects.push(hat.g)
+  }
+  // A bullet has a long list of things to compare with, and is close to one
+  // or two of them. Only those are looked at in detail.
+  const close = objects.filter((g) => within(ray, g))
+  for (const g of close) g.updateMatrixWorld()
+  if (ray.far < 1e4) way.setFromPoints([ray.ray.origin, ray.ray.at(ray.far, end)])
+  for (const o of here.statics) if (crosses(ray, o.userData)) close.push(o)
+  const hits = ray.intersectObjects(close, true)
+  if (!hits.length) return null
+  const [h, obj] = behind(hits, ray.ray.direction)
   const normal = h.face.normal.clone().transformDirection(h.object.matrixWorld)
   return { ...h, obj, normal, label: obj ? obj.name : normal.y > 0.8 ? 'Piso' : 'Estrutura' }
+}
+// The first shot in a place would also pay for sorting its walls and for the
+// first search. Everything is still asleep here, so nothing moves.
+export function limber() {
+  const ray = new T.Raycaster(here.start.clone(), v(0, 0, -1), 0, 2)
+  for (let i = 0; i < 240; i++) {
+    ray.ray.direction.set(Math.sin(i), -0.1, Math.cos(i))
+    ray.far = i % 8 ? 2 : Infinity
+    hitTest(ray)
+  }
+  sim.step(1 / 120)
 }
 export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], central = true) {
   const o = hit.obj
@@ -832,7 +1110,8 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
   const target = o.target,
     b = o.body
   if (o.carrier) {
-    if (!o.loose) dropWeapon(o.carrier, direction, factor, true)
+    if (!o.loose && o.carrier.patrol?.brain) jar(o.carrier, hit.point, direction, factor)
+    else if (!o.loose) dropWeapon(o.carrier, direction, factor, true)
     else {
       b.wakeUp()
       b.applyImpulse(cv(direction).scale(2 * factor), cv(hit.point).vsub(b.position))
@@ -859,7 +1138,7 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
     const load = gun.legLoad * (central ? 1 : 0.5)
     wound(target, o, hit, direction, damage, factor, load, shot, fatal)
     if (o.rigIndex === 0) loseHat(target, direction, factor)
-    if (target.collapse || target.kind === 'arm') dropWeapon(target, direction, factor, false)
+    if (losesGrip(target, o, shot)) dropWeapon(target, direction, factor, false)
     if (!target.collapse) return false
     target.fallen = true
     target.collapse.duration *= clamp(Math.sqrt(9.81 / Math.abs(sim.gravity.y)), 0.72, 1.75)
@@ -1006,7 +1285,7 @@ function pushOutBox(pos, x, z, hx, hz, radius) {
     else pos.z = z + hz + radius
   }
 }
-export function resolvePlayerCollision(pos, radius = 0.35) {
+export function resolvePlayerCollision(pos, radius = 0.35, others = targets) {
   const { floor, solids, barricades, movables } = here
   pos.x = clamp(pos.x, floor.minX, floor.maxX)
   pos.z = clamp(pos.z, floor.minZ, floor.maxZ)
@@ -1038,7 +1317,7 @@ export function resolvePlayerCollision(pos, radius = 0.35) {
       }
     }
     // The player has a visible body now and walks around anyone standing.
-    for (const a of targets) {
+    for (const a of others) {
       if (a.fallen) continue
       const p = a.parts[3].g.position,
         r = radius + 0.24,

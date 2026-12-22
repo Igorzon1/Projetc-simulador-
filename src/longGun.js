@@ -59,3 +59,17 @@ export function longGun(pump, hands = false) {
   }
   return batch(g)
 }
+
+// The sidearm of whoever loses the long one. Grip at the origin, like above.
+export function handgun() {
+  const g = new T.Group()
+  box(g, rubber, 0, -0.004, -0.004, 0.036, 0.122, 0.054, 0.008).rotation.x = -0.23
+  box(g, dark, 0, 0.05, -0.064, 0.034, 0.036, 0.18, 0.005)
+  box(g, dark, 0, 0.021, -0.078, 0.026, 0.044, 0.012, 0.003)
+  box(g, dark, 0, 0.002, -0.054, 0.024, 0.01, 0.05, 0.003)
+  box(g, steel, 0, 0.08, -0.078, 0.038, 0.034, 0.212, 0.005)
+  cyl(g, silver, 0, 0.082, -0.186, 0.009, 0.014).rotation.x = half
+  box(g, plastic, 0, 0.1, 0.014, 0.026, 0.01, 0.012, 0.002)
+  box(g, ochre, 0, 0.1, -0.17, 0.005, 0.01, 0.009, 0.001)
+  return batch(g)
+}

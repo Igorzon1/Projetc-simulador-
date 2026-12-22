@@ -1,4 +1,17 @@
-import { T, v, camera, renderer, render, ready, flash, clamp, mix, halo, sceneFX } from './engine.js'
+import {
+  T,
+  v,
+  camera,
+  renderer,
+  render,
+  ready,
+  flash,
+  clamp,
+  mix,
+  hero,
+  warm,
+  sceneFX,
+} from './engine.js'
 import { makeHangar } from './hangar.js'
 import { makeYard } from './yard.js'
 import { here } from './place.js'
@@ -15,7 +28,12 @@ import {
   alertActors,
   updateActors,
   resolvePlayerCollision,
+  dropPlayer,
+  dismissPlayer,
+  limber,
 } from './physics.js'
+import { deploy, recall, stepSquad, shotHeard, squad, enlist } from './enemy.js'
+import { me, resetVitals, heal, showVitals } from './vitals.js'
 import {
   pose,
   selectWeapon,
@@ -26,6 +44,10 @@ import {
   wrap,
   barrelTip,
   shellOrigin,
+  heldWeapon,
+  startFall,
+  endFall,
+  fold,
 } from './player.js'
 import { createPacer, pace, LEVELS } from './quality.js'
 import { showMenu, initMenu, menuOpen, describeMode, MODES } from './menu.js'
@@ -40,6 +62,11 @@ import {
   streak,
   updateFX,
   clearFX,
+  bleed,
+  setBlood,
+  glow,
+  dim,
+  samples,
 } from './effects.js'
 
 import { weapons } from './arsenal.js'
@@ -108,7 +135,9 @@ const WALK = 2.7,
   AIM_WALK = 1.75,
   RUN = 4.7,
   CROUCH = 1.35,
-  READY = 1.3
+  READY = 1.3,
+  // Crouched behind cover it is only the shot itself.
+  READY_LOW = 0.17
 const stance = { yaw: 0, pitch: 0 },
   pivot = v(),
   target = v()
@@ -123,7 +152,12 @@ let aimed = 0,
   crouched = false,
   duck = 0,
   hurried = false,
-  sprint = 0
+  sprint = 0,
+  // The attack only runs after "Jogar". `fall` is the player going down.
+  fighting = false,
+  fall = null,
+  flinch = 0
+me.at = player
 // `lockWorks` is null until the browser answers the first request.
 let locked = false,
   lockWorks = null,
@@ -132,7 +166,10 @@ let locked = false,
   freedAt = 0
 const steering = () => locked || lockWorks === false
 const oneDecimal = (x) => x.toFixed(1).replace('.', ',')
-const pausedGame = () => paused || modal.open || document.hidden || menuOpen() === 'pause'
+const finger = matchMedia('(pointer: coarse)')
+// Under attack nothing moves until the mouse is back on the camera.
+const unready = () => fighting && !fall && !menuOpen() && !steering() && !finger.matches
+const pausedGame = () => paused || modal.open || document.hidden || menuOpen() === 'pause' || unready()
 function size() {
   width = innerWidth
   height = innerHeight
@@ -192,20 +229,28 @@ function changeWeapon(id, announce = true) {
   }
   needPose = true
 }
-// Who is on the scene. The yard has nobody yet.
+// Who is on the scene. In the yard they come and go, see enemy.js.
 function cast() {
-  npc = here === hangar && training !== 'dummies'
+  npc = here !== hangar || training !== 'dummies'
   armed = here === hangar && training === 'armed'
 }
 // The yard is only built when someone first looks at it.
 function travel(id) {
-  const to = id === 'attack' ? (yard ??= makeYard()) : hangar
+  const first = id === 'attack' && !yard
+  if (first) {
+    yard = makeYard()
+    warm(enlist())
+  }
+  const to = id === 'attack' ? yard : hangar
   if (here === to) return
+  clearAttack()
   moveTo(to, to === hangar)
   cast()
+  setBlood(to === yard)
   document.body.classList.toggle('outside', to === yard)
   $('spot').textContent = here.name
   reset()
+  if (first) limber()
 }
 function mode(id) {
   if (training === id || here !== hangar) return
@@ -215,19 +260,23 @@ function mode(id) {
   reset()
   notify(MODES[id].name, 1.35)
 }
-function createMeters() {
-  for (const a of targets) {
-    const el = document.createElement('div')
-    el.className = 'life'
-    el.innerHTML = '<em></em><div><i><b></b></i><span></span></div>'
-    $('health').appendChild(el)
-    a.meter = el
-  }
+function meterOf(a) {
+  if (a.meter) return a.meter
+  const el = document.createElement('div')
+  el.className = 'life'
+  el.innerHTML = '<em></em><div><i><b></b></i><span></span></div>'
+  $('health').appendChild(el)
+  metered.push(a)
+  return (a.meter = el)
 }
+const metered = []
 function showMeters() {
+  for (const a of metered) if (!targets.includes(a)) a.meter.hidden = true
   for (const a of targets) {
-    const tag = a.meter
-    if (!npc || !a.hp) {
+    if (a.bare) continue
+    const tag = meterOf(a)
+    // Attackers only show theirs for a moment after being hit.
+    if (!npc || !a.hp || (here.open && (a.since > 2.6 || a.hp === 100))) {
       tag.hidden = true
       continue
     }
@@ -263,7 +312,7 @@ function drawAmmo() {
     $('ammo').children[i].classList.toggle('empty', i >= ammo)
 }
 function reloadWeapon() {
-  if (pausedGame() || reload > 0) return
+  if (pausedGame() || fall || reload > 0) return
   if (ammo === weapons[weapon].capacity) {
     notify('Carregador cheio', 0.8)
     return
@@ -281,17 +330,23 @@ function setZoom(value) {
   zoomGoal = value
   $('zoomTouch').classList.toggle('active', !!value)
 }
+function clearAttack() {
+  recall()
+  dismissPlayer()
+  endFall()
+  fall = null
+  flinch = 0
+  resetVitals()
+}
 function reset() {
   firstShotFrame = false
+  clearAttack()
   clearFX()
   resetPhysics(npc, armed)
   magazines.forEach((m, i) => (magazines[i] = weapons[i].capacity))
   loaded()
   hideInfo()
-  bullets.forEach((b) => {
-    b.o.removeFromParent()
-    b.o.material.dispose()
-  })
+  bullets.forEach((b) => dim(b.o))
   bullets.length = 0
   player.copy(here.start)
   setCamera(false)
@@ -305,7 +360,31 @@ function reset() {
   zoom = 0
   setPaused(false)
   dirty = true
+  if (fighting) deploy(me, enemyDown)
+  countDown()
   notify('Cenário reiniciado', 1.04)
+}
+function countDown() {
+  $('down').textContent = squad.active ? squad.down : 0
+}
+function enemyDown(a, gone) {
+  countDown()
+  if (gone) notify('Um inimigo fugiu desarmado', 1.8)
+}
+// The last bullet decides how the player falls. The camera stays with them.
+me.onFall = (hit, direction) => {
+  const pace = v(-Math.sin(heading), 0, -Math.cos(heading)).multiplyScalar(walk)
+  const held = heldWeapon()
+  setZoom(0)
+  letGo()
+  setCrouch(false)
+  reload = 0
+  startFall()
+  const body = dropPlayer({ at: player, yaw: bodyYaw, duck: low() / 0.53, pace, held, hit, direction })
+  bleed(hit.point, direction)
+  fall = { body, t: 0, over: false }
+  motion = 6
+  dirty = true
 }
 function setPaused(p) {
   paused = p
@@ -380,15 +459,17 @@ function closeMenu() {
   last = 0
   needPose = true
   // A finger has no pointer to hand over.
-  if (!matchMedia('(pointer: coarse)').matches) capture()
+  if (!finger.matches) capture()
 }
 function play() {
   enableSound()
+  fighting = here === yard
   reset()
   notify(here === yard ? here.name : 'Galpão 07 · ' + $('where').textContent, 1.35)
   closeMenu()
 }
 function leave() {
+  fighting = false
   reset()
   openMenu('title')
 }
@@ -424,7 +505,7 @@ function muzzle(end) {
 }
 function shoot(automatic = false) {
   const gun = weapons[weapon]
-  if (!readyToPlay || modal.open || shotAge < gun.gap || reload > 0) return
+  if (!readyToPlay || modal.open || fall || unready() || shotAge < gun.gap || reload > 0) return
   enableSound()
   if (!ammo) {
     held = false
@@ -432,7 +513,7 @@ function shoot(automatic = false) {
     return
   }
   if (!look.free) {
-    raise = READY
+    raise = crouched ? READY_LOW : READY
     if (paused) {
       aimed = 1
       bodyYaw = look.yaw
@@ -461,7 +542,7 @@ function shoot(automatic = false) {
       .addScaledVector(side, spread * Math.cos(angle))
       .addScaledVector(up, spread * Math.sin(angle))
       .normalize()
-    const o = halo(start.x, start.y, start.z, 0.051, 0.051, 0xffd180, 0.94)
+    const o = glow(start.x, start.y, start.z, 0.051, 0.051, 0xffd180, 0.94)
     bullets.push({
       o,
       start,
@@ -474,6 +555,7 @@ function shoot(automatic = false) {
     })
   }
   alertActors(start)
+  shotHeard(start, forward)
   if (!look.free) eject(worldPoint(shellOrigin), start, bodyYaw)
   sound(gun.sound)
   ammo--
@@ -503,6 +585,7 @@ function updateProjectiles(delta) {
     if (h) {
       const first = applyHit(h, dir, force * b.gun.force, b.gun.damage, b.gun, b.central)
       sparks(h)
+      if (h.obj?.target?.human) bleed(h.point, dir)
       const surface = h.object.material.userData.surface
       sound(h.obj?.cylinder || surface === 'steel' ? 'metal' : surface === 'wood' ? 'wood' : 'hit')
       if (h.obj) {
@@ -513,11 +596,11 @@ function updateProjectiles(delta) {
         dirty = true
       }
       if (b.gun.pellets === 1 || h.obj?.target || !infoEnd) showInfo(h, b)
-      if (first && downCount() === 3 && !paused) notify('3 alvos derrubados · Reinicie para repetir', 3)
+      if (first && !here.open && downCount() === 3 && !paused)
+        notify('3 alvos derrubados · Reinicie para repetir', 3)
     }
     if (h || b.age > here.flight) {
-      b.o.removeFromParent()
-      b.o.material.dispose()
+      dim(b.o)
       bullets.splice(i, 1)
     }
   }
@@ -531,7 +614,8 @@ function tick(delta) {
   }
   const forward = +keys.has('KeyW') - keys.has('KeyS') - stick.y,
     right = +keys.has('KeyD') - keys.has('KeyA') + stick.x
-  if (!look.free) {
+  if (fall) walk = 0
+  else if (!look.free) {
     const raising = zoomGoal > 0 || held || queued,
       going = Math.hypot(forward, right) > 0.3
     const hurry = hurried || keys.has('ShiftLeft') || keys.has('ShiftRight')
@@ -557,7 +641,14 @@ function tick(delta) {
   } else walk = 0
   step += cadence(Math.max(walk, shuffle)) * delta
   if (held && weapon === 1 && !paused && ammo > 0 && shotAge >= weapons[weapon].gap) shoot(true)
+  if (here.open) {
+    me.top = 1.8 - 1.22 * low()
+    me.pace = walk
+    heal(delta)
+    if (fall) fall.t += delta
+  }
   if (npc) updateActors(delta)
+  if (fighting) stepSquad(delta)
   updateFX(delta, gravity)
   updateProjectiles(delta)
   if (motion > 0 || targets.some((a) => a.collapse || (a.human && a.fallen && a.hp > 0 && !a.ground))) {
@@ -655,7 +746,7 @@ function requestLock() {
   }
 }
 function moveCamera(d) {
-  if (modal.open || document.hidden || menuOpen()) return
+  if (modal.open || document.hidden || menuOpen() || unready()) return
   const horizontal = +keys.has('ArrowLeft') - keys.has('ArrowRight')
   const vertical = +keys.has('ArrowUp') - keys.has('ArrowDown')
   if (horizontal || vertical) turn(d * horizontal * 1.58, d * vertical * 1.27)
@@ -679,11 +770,21 @@ function titleView(portrait) {
   camera.position.set(eye.x + drift * 0.3, eye.y + 0.05 * Math.sin(t * 0.23), eye.z)
   camera.lookAt(toward.x + drift * 0.12, toward.y, toward.z)
 }
+// Keeps the chest in view. Returns how far down the camera looks for it.
+function followFall(delta) {
+  const { x, y, z } = fall.body.parts[1].g.position
+  fall.at = v(x, 0, z)
+  look.pitch = mix(look.pitch, clamp(look.pitch, -0.6, -0.3), 1 - Math.exp(-delta * 2))
+  return clamp(1.1 - y, 0, 1)
+}
 function updateView(delta) {
   zoom = mix(zoom, zoomGoal, 1 - Math.exp(-delta * 13))
   raise = Math.max(0, raise - delta * speed)
-  const ready = !look.free && (zoomGoal > 0 || raise > 0 || held)
-  aimed = mix(aimed, +ready, 1 - Math.exp(-delta * (ready ? 24 : 7)))
+  // Crouched, the player reloads out of sight and only comes up to shoot.
+  const hiding = reload > 0 && crouched
+  if (hiding) raise = 0
+  const ready = !look.free && !hiding && !fall && (zoomGoal > 0 || raise > 0 || held || queued)
+  aimed = mix(aimed, +ready, 1 - Math.exp(-delta * (ready ? 24 : crouched ? 12 : 7)))
   if (Math.abs(aimed - +ready) < 0.004) aimed = +ready
   const load = Math.sin((reload / weapons[weapon].load) * Math.PI)
   kick = weapons[weapon].kick * Math.min(1, shotAge * 48) * Math.exp(-Math.max(0, shotAge - 0.023) * 12)
@@ -699,26 +800,29 @@ function updateView(delta) {
     stance.yaw = look.yaw
     stance.pitch = look.pitch
     camera.fov = (49 + portrait * 22) * (1 - 0.22 * zoom) - kick * 0.47
+    const sunk = fall ? followFall(delta) : 0.6 * low()
     pivot.copy(
       orbit(
         camera,
-        player,
+        fall ? fall.at : player,
         look.yaw,
         look.pitch,
-        mix(look.distance, 1.3, zoom),
+        fall ? 3.1 : mix(look.distance, 1.3, zoom),
         aspect,
         delta,
-        0.6 * low(),
+        sunk,
       ),
     )
     camera.position.y += Math.sin(step * 2) * 0.006 * walk
   }
   camera.fov = clamp(camera.fov, 19, 99)
+  // Being hit shakes the view a little.
+  flinch = me.since < 0.3 ? 0.014 * Math.sin(me.since * 40) * (1 - me.since / 0.3) : 0
   if (menuOpen() !== 'title')
     camera.rotation.set(
-      look.pitch + 0.017 * kick + 0.003 * shake,
+      look.pitch + 0.017 * kick + 0.003 * shake + flinch,
       look.yaw - 0.005 * shake,
-      shake * 0.004,
+      shake * 0.004 + 0.7 * flinch,
       'YXZ',
     )
   camera.updateProjectionMatrix()
@@ -734,27 +838,30 @@ function updateView(delta) {
     const spin = Math.min(0.55, (Math.abs(bodyYaw - before) / delta) * 0.3)
     shuffle = mix(shuffle, walk > 0.15 || spin < 0.05 ? 0 : spin, 1 - Math.exp(-delta * 10))
   }
-  pose({
-    at: player,
-    yaw: bodyYaw,
-    look: stance,
-    target,
-    aim: aimed,
-    pace: Math.max(walk, shuffle),
-    step,
-    heading: walk > 0.15 ? heading : bodyYaw,
-    recoil: kick,
-    loading: load,
-    t,
-    blast,
-    duck,
-  })
+  if (fall) fold(fall.body, fall.t / 0.2)
+  else
+    pose({
+      at: player,
+      yaw: bodyYaw,
+      look: stance,
+      target,
+      aim: aimed,
+      pace: Math.max(walk, shuffle),
+      step,
+      heading: walk > 0.15 ? heading : bodyYaw,
+      recoil: kick,
+      loading: load,
+      t,
+      blast,
+      duck,
+    })
   // In a tight corner the camera can end up inside the player's head.
   const { x, z } = camera.position
-  showPlayer(look.free || Math.hypot(x - player.x, z - player.z) > 0.36)
+  showPlayer(look.free || !!fall || Math.hypot(x - player.x, z - player.z) > 0.36)
   showMeters()
+  if (here.open) showVitals(pausedGame() ? 0 : delta, look.yaw)
   flash(blast, look.free ? camera.position : worldPoint(barrelTip))
-  aim.style.opacity = look.free ? 1 : 0.5 + 0.5 * aimed
+  aim.style.opacity = fall ? 0 : look.free ? 1 : 0.5 + 0.5 * aimed
   aim.style.transform = 'scale(' + (1 + kick * 0.7 - zoom * 0.16) + ')'
 }
 function frame(now) {
@@ -778,15 +885,23 @@ function frame(now) {
     shoot()
   }
   if (!pausedGame()) {
-    elapsed += firstShotFrame ? Math.min(delta * speed, 0.025) : delta * speed
+    // The first moment of the fall is seen a little slower.
+    const rate = fall && fall.t < 0.9 ? speed * 0.55 : speed
+    elapsed += firstShotFrame ? Math.min(delta * rate, 0.025) : delta * rate
     firstShotFrame = false
     while (elapsed >= dt) {
       tick(dt)
       elapsed -= dt
     }
   }
+  if (fall && !fall.over && fall.t > 2.1) {
+    fall.over = true
+    $('score').textContent = squad.down
+    openMenu('over')
+  }
   const moving =
     motion > 0 ||
+    fighting ||
     targets.some((a) => a.human && a.hp > 0 && (a.fallen || armed)) ||
     reload > 0 ||
     walk > 0.02 ||
@@ -834,6 +949,10 @@ function controls() {
       reset()
       closeMenu()
     },
+    again: () => {
+      reset()
+      closeMenu()
+    },
     leave,
     menuSettings: () => options('options'),
     help: () => options('guide'),
@@ -848,10 +967,12 @@ function controls() {
     $('gravity').value = 9.8
     $('force').value = 1
     $('sensitivity').value = 1
-    $('trace').checked = $('data').checked = true
+    $('trace').checked = $('data').checked = $('blood').checked = true
     setPhysics()
+    setBlood(here === yard, true)
     setQuality('auto')
   })
+  $('blood').onchange = () => setBlood(here === yard, $('blood').checked)
   for (let id of ['force', 'gravity', 'sensitivity', 'trace', 'data']) $(id).oninput = setPhysics
   for (const el of document.getElementsByName('quality')) el.onchange = () => setQuality(el.value)
   modal.addEventListener('click', (e) => {
@@ -919,7 +1040,7 @@ function controls() {
       freedAt = performance.now()
       // Esc, or another window, took the mouse from a running scene. With the
       // simulation paused it is only free to press the buttons on the screen.
-      if (!paused && !modal.open && !menuOpen()) openMenu('pause')
+      if (!paused && !modal.open && !menuOpen() && !fall) openMenu('pause')
     }
     showCapture()
   })
@@ -995,10 +1116,11 @@ function controls() {
     if (e.code === 'Escape') {
       // Some browsers also report the Esc that has just freed the mouse.
       if (performance.now() - freedAt < 250) return
-      if (!menuOpen()) openMenu('pause')
+      if (!menuOpen() && !fall) openMenu('pause')
       else if (menuOpen() === 'pause') closeMenu()
       return
     }
+    if (fall && !menuOpen()) return
     if (menuOpen()) {
       const act = {
         KeyF: fullscreen,
@@ -1083,7 +1205,6 @@ async function start() {
   hangar = makeHangar()
   createPlayer()
   initPhysics(land)
-  createMeters()
   resetPhysics(npc, armed)
   controls()
   setPhysics()
@@ -1093,6 +1214,7 @@ async function start() {
   describeMode('people')
   openMenu('title')
   updateView(0)
+  warm([hero, ...samples()])
   render(true)
   readyToPlay = true
   dirty = false

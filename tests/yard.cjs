@@ -6,7 +6,7 @@ const source = buildSync({
   stdin: {
     contents: `
   export * from './shoulder.js'
-  export {pose,createPlayer,boots,cadence,sink,barrelTip} from './player.js'
+  export {pose,createPlayer,boots,cadence,sink,barrelTip,selectWeapon} from './player.js'
   export {initPhysics,resetPhysics,resolvePlayerCollision,hitTest,moveTo,targets,sim} from './physics.js'
   export {makeHangar} from './hangar.js'
   export {makeYard,ways} from './yard.js'
@@ -173,6 +173,18 @@ for (let i = 0; i < 12; i++) {
 }
 act({ duck: 1, aim: 1 })
 const barrel = m.barrelTip.getWorldPosition(v()).y
+// Reloading there used to lift the weapon to the chest of someone standing.
+for (const id of [0, 1, 2]) {
+  m.selectWeapon(id)
+  for (const pace of [0, 1.35])
+    for (let i = 1; i < 8; i++) {
+      act({ duck: 1, pace, step: i, loading: Math.sin((i / 8) * Math.PI) })
+      const y = m.barrelTip.getWorldPosition(v()).y
+      assert(y < 1.12 && y > 0.55, 'arma ' + id + ' aparece ao recarregar: ' + y)
+      assert(top() < (pace ? 1.2 : 1.16), 'arma ' + id + ' recarregando: ' + top())
+    }
+}
+m.selectWeapon(0)
 assert(tall > 1.7 && hidden < 1.16 && moving < 1.2, [tall, hidden, moving].join())
 assert(barrel > 1.25 && barrel < 1.42, 'cano agachado ' + barrel)
 console.log('OK — agachado some atrás da barreira e mira por cima dela')

@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id)
 const PLACES = {
   attack: {
     name: 'Pátio de cargas',
-    text: 'Conheça o cenário do Ataque: ande, corra, agache atrás das barreiras e atire. Os inimigos que atiram chegam na próxima etapa.',
+    text: 'Enfrente inimigos armados que chegam pelo portão e pelas laterais. Use as proteções: sua vida volta quando você fica sem levar tiro.',
   },
   training: {
     name: 'Galpão 07',
@@ -16,7 +16,7 @@ export const MODES = {
   people: { name: 'NPCs', text: 'Cada personagem tem vida e reage ao ponto do tiro.' },
   armed: { name: 'Armados', text: 'A patrulha vigia e busca proteção, sem atirar em você.' },
 }
-// 'title', 'pause' or null while playing.
+// 'title', 'pause', 'over' after falling in the attack, or null while playing.
 let open = null
 export const menuOpen = () => open
 export function describeMode(id) {
@@ -33,7 +33,6 @@ function choose(id) {
   $('placeText').textContent = PLACES[id].text
   for (const part of ['modes', 'modeText']) $(part).hidden = id !== 'training'
   $('play').hidden = open === 'pause'
-  $('play').textContent = id === 'attack' ? 'Explorar' : 'Jogar'
   if (open === 'title') onPick(id)
 }
 const visible = () => [...$('menuList').children].filter((b) => b.offsetParent)
@@ -47,10 +46,11 @@ export function showMenu(kind) {
     document.activeElement?.blur?.()
     return
   }
+  $('menuTitle').textContent = kind === 'over' ? 'Você caiu' : 'Em pausa'
   choose(picked)
   menu.scrollTop = 0
   visible()
-    .find((b) => b.id === (kind === 'title' ? picked : 'resume'))
+    .find((b) => b.id === { title: picked, pause: 'resume', over: 'again' }[kind])
     .focus({ preventScroll: true })
 }
 // `pick` hears about the place on show, so the scene behind can follow.

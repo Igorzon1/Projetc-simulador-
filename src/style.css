@@ -79,7 +79,12 @@ body {
 #shade {
   background:
     linear-gradient(#020809a8, transparent 18%, transparent 71%, #03070abf),
-    radial-gradient(ellipse at 50% 46%, transparent 42%, #08101a20 69%, #02070ce6 114%);
+    radial-gradient(
+      ellipse at 50% 46%,
+      transparent 42%,
+      #08101a20 69%,
+      #02070ce6 114%
+    );
   pointer-events: none;
 }
 header,
@@ -228,10 +233,10 @@ nav button:not(.action) svg {
   background: #465055;
 }
 #mute,
-#sound[aria-pressed='false'] #waves {
+#sound[aria-pressed="false"] #waves {
   display: none;
 }
-#sound[aria-pressed='false'] #mute {
+#sound[aria-pressed="false"] #mute {
   display: block;
 }
 #aim {
@@ -417,13 +422,13 @@ kbd {
   stroke: none;
   width: 18px;
 }
-.speeds button[aria-pressed='true'],
+.speeds button[aria-pressed="true"],
 .back,
 #continue {
   background: var(--accent);
   color: #131418;
 }
-.speeds button[aria-pressed='true']:hover,
+.speeds button[aria-pressed="true"]:hover,
 .back:hover,
 #continue:hover {
   background: #ff9d5a;
@@ -530,11 +535,11 @@ input {
   cursor: pointer;
   accent-color: var(--accent);
 }
-input[type='range'] {
+input[type="range"] {
   width: 100%;
   touch-action: none;
 }
-input[type='checkbox'] {
+input[type="checkbox"] {
   appearance: none;
   width: 38px;
   height: 22px;
@@ -542,8 +547,8 @@ input[type='checkbox'] {
   background: #4c555c;
   padding: 3px;
 }
-input[type='checkbox']:after {
-  content: '';
+input[type="checkbox"]:after {
+  content: "";
   display: block;
   border-radius: 50%;
   width: 16px;
@@ -883,11 +888,11 @@ input:checked:after {
     gap: 6px;
     font-size: 14px;
   }
-  body:has(#paused[style*='flex']) #feedback {
+  body:has(#paused[style*="flex"]) #feedback {
     top: calc(3.7vh + 108px);
   }
 }
-#camera[aria-pressed='true'] {
+#camera[aria-pressed="true"] {
   background: var(--accent);
   color: #13181d;
 }
@@ -980,7 +985,7 @@ input:checked:after {
   min-width: 18px;
   font-variant-numeric: tabular-nums;
 }
-#camera[aria-pressed='true'] svg {
+#camera[aria-pressed="true"] svg {
   filter: none;
 }
 @media (max-width: 1360px) {
@@ -1069,7 +1074,7 @@ input:checked:after {
   #distance {
     font-size: 11px;
   }
-  body:has(#paused[style*='flex']) #feedback {
+  body:has(#paused[style*="flex"]) #feedback {
     top: calc(3.7vh + 48px);
   }
   #toast {
@@ -1135,7 +1140,7 @@ input:checked:after {
   #paused {
     top: calc(3.7vh + 92px);
   }
-  body:has(#paused[style*='flex']) #feedback {
+  body:has(#paused[style*="flex"]) #feedback {
     top: calc(3.7vh + 146px);
   }
 }
@@ -1150,12 +1155,23 @@ input:checked:after {
 }
 
 @media (max-width: 740px) and (min-height: 506px) {
-  #feedback[style*='opacity: 1'] + #toast {
+  #feedback[style*="opacity: 1"] + #toast {
     top: calc(3.7vh + 148px);
   }
 }
 /* Title screen and pause menu */
-.inMenu :is(header, footer, .touchpad, #health, #aim, #feedback, #toast, #capture, #paused) {
+.inMenu
+  :is(
+    header,
+    footer,
+    .touchpad,
+    #health,
+    #aim,
+    #feedback,
+    #toast,
+    #capture,
+    #paused
+  ) {
   visibility: hidden;
 }
 #menu {
@@ -1164,7 +1180,8 @@ input:checked:after {
   z-index: 20;
   display: flex;
   flex-direction: column;
-  padding: calc(6vh + env(safe-area-inset-top)) var(--pad) calc(4.5vh + env(safe-area-inset-bottom));
+  padding: calc(6vh + env(safe-area-inset-top)) var(--pad)
+    calc(4.5vh + env(safe-area-inset-bottom));
   background: linear-gradient(90deg, #0a0f12eb, #0a0f12b8 48%, #0a0f1226 84%);
   overflow-y: auto;
   touch-action: pan-y;
@@ -1175,18 +1192,20 @@ input:checked:after {
 }
 #menu[hidden],
 #menu [hidden],
-#menu.title [data-in='pause'],
-#menu.pause [data-in='title'],
+#menu.title [data-in]:not([data-in~="title"]),
+#menu.pause [data-in]:not([data-in~="pause"]),
+#menu.over [data-in]:not([data-in~="over"]),
+#menu.over #place,
 #menu.title #menuTitle {
   display: none;
 }
 #menu .brand {
   font-size: clamp(44px, 8vh, 78px);
 }
-#menu.pause .brand {
+#menu:is(.pause, .over) .brand {
   font-size: 34px;
 }
-#menu.pause #menuBody {
+#menu:is(.pause, .over) #menuBody {
   margin-top: 34px;
 }
 #menuTitle {
@@ -1221,15 +1240,11 @@ input:checked:after {
 #menuList button:focus-visible {
   background: #2a3338;
 }
-#menuList button[aria-pressed='true'],
+#menuList button[aria-pressed="true"],
+#menu.over #again,
 #menu.pause #resume {
   border-color: var(--accent);
   background: #333c41;
-}
-#menuList small {
-  font: 700 12px Barlow;
-  text-transform: none;
-  color: #ffc19b;
 }
 #place {
   width: min(440px, 100%);
@@ -1269,11 +1284,11 @@ input:checked:after {
 #modes button:focus-visible {
   outline-offset: -3px;
 }
-#modes button[aria-pressed='true'] {
+#modes button[aria-pressed="true"] {
   background: var(--accent);
   color: #13181d;
 }
-#modes button[aria-pressed='true']:focus-visible {
+#modes button[aria-pressed="true"]:focus-visible {
   outline-color: #13181d;
 }
 #play {
@@ -1303,7 +1318,7 @@ input:checked:after {
     background: linear-gradient(#0a0f12d9, #0a0f1273 34%, #0a0f12e6 78%);
   }
   #menuBody,
-  #menu.pause #menuBody {
+  #menu:is(.pause, .over) #menuBody {
     flex-direction: column;
     align-items: stretch;
     gap: 14px;
@@ -1327,7 +1342,7 @@ input:checked:after {
     padding-bottom: 12px;
   }
   #menu .brand,
-  #menu.pause .brand {
+  #menu:is(.pause, .over) .brand {
     font-size: 30px;
   }
   #menuTitle {
@@ -1335,7 +1350,7 @@ input:checked:after {
     margin-top: 10px;
   }
   #menuBody,
-  #menu.pause #menuBody {
+  #menu:is(.pause, .over) #menuBody {
     gap: 14px;
     margin-top: 16px;
     padding-bottom: 12px;
@@ -1380,7 +1395,7 @@ input:checked:after {
     padding-bottom: 12px;
   }
   #menu .brand,
-  #menu.pause .brand {
+  #menu:is(.pause, .over) .brand {
     font-size: 32px;
   }
   #menuTitle {
@@ -1388,7 +1403,7 @@ input:checked:after {
     margin-top: 12px;
   }
   #menuBody,
-  #menu.pause #menuBody {
+  #menu:is(.pause, .over) #menuBody {
     gap: 10px;
     margin-top: 14px;
     padding-bottom: 10px;
@@ -1418,8 +1433,8 @@ input:checked:after {
     margin-top: 10px;
   }
 }
-/* The yard has no training targets and no free camera. */
-.outside :is(#where, #camera, #health, .camHint),
+/* The yard has no kinds of target to choose and no free camera. */
+.outside :is(#where, #camera, .camHint),
 body:not(.outside) .inYard {
   display: none;
 }
@@ -1427,7 +1442,7 @@ body:not(.outside) .inYard {
   text-transform: uppercase;
 }
 #where::before {
-  content: '· ';
+  content: "· ";
 }
 .moves {
   display: flex;
@@ -1444,5 +1459,112 @@ body:not(.outside) .inYard {
     right: 0;
     bottom: calc(100% + 12px);
     flex-direction: row;
+  }
+}
+
+/* Under attack: health, wounds and where the shots come from */
+#vital {
+  position: fixed;
+  left: var(--pad);
+  top: calc(3.7vh + 68px + env(safe-area-inset-top));
+  pointer-events: none;
+  text-shadow: 0 1px 4px #000a;
+}
+#vital > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#vital svg {
+  width: 21px;
+  height: 21px;
+  fill: #fff;
+  stroke: none;
+}
+#vitalText {
+  font: 700 25px/1 Cond;
+  min-width: 36px;
+  font-variant-numeric: tabular-nums;
+}
+#vital i {
+  width: clamp(110px, 12vw, 210px);
+  height: 10px;
+  padding: 2px;
+  border-radius: 3px;
+  background: #0b1015c4;
+}
+#vitalBar {
+  display: block;
+  height: 100%;
+  border-radius: 1px;
+  background: #f9f6ed;
+  transform-origin: left;
+  transition: transform 0.15s;
+}
+#vital.low svg {
+  fill: #ff5a40;
+}
+#vital.low #vitalBar {
+  background: #ff4931;
+}
+#tallyNow {
+  margin-top: 7px;
+  font-size: 14px;
+}
+#tallyNow b {
+  font: 700 19px/1 Cond;
+  color: #ffb07c;
+}
+#pain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  visibility: hidden;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    transparent 46%,
+    #7a0f0a80 82%,
+    #4d0705e0 118%
+  );
+}
+#danger {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+#danger i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+#danger i::before {
+  content: "";
+  position: absolute;
+  left: -46px;
+  top: calc(-1 * clamp(92px, 17vh, 170px));
+  width: 92px;
+  height: 26px;
+  background: #ff4a2e;
+  clip-path: path("M0 22 Q46 -10 92 22 L84 26 Q46 4 8 26 Z");
+}
+.inMenu :is(#vital, #danger, #pain) {
+  visibility: hidden !important;
+}
+#menu.over {
+  background: linear-gradient(90deg, #1a0706e6, #12090ab0 46%, #0a0f1230 84%);
+}
+#tally {
+  margin: 10px 0 0;
+  font-size: 18px;
+}
+#tally b {
+  color: #ffb07c;
+  font: 700 26px/1 Cond;
+}
+@media (max-width: 740px) and (min-height: 506px) {
+  .outside #toast {
+    top: calc(3.7vh + 146px);
   }
 }

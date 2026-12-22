@@ -702,7 +702,104 @@ export function selectWeapon(id) {
   bang.position.z -= 0.046
 }
 export function showPlayer(visible) {
-  hero.visible = ground.visible = visible
+  hero.visible = visible
+  ground.visible = visible && !fallen
+}
+
+// The player's own fall. The bones are read from a body of the physics
+// world, whose parts are numbered as in people.js and face +Z.
+let fallen = null,
+  rightHand = null
+const back = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), PI)
+const movable = () => [
+  pelvis,
+  spine,
+  ...arms.flatMap(({ upper, fore }) => [upper, fore]),
+  ...legs.flatMap(({ thigh, shin, boot }) => [thigh, shin, boot]),
+]
+// Where the weapon is now, for the copy that drops from the hands.
+export function heldWeapon() {
+  return {
+    id: selected,
+    at: gun.getWorldPosition(v()),
+    turn: gun.getWorldQuaternion(new T.Quaternion()),
+  }
+}
+export function startFall() {
+  hero.updateMatrixWorld()
+  fallen = movable().map((o) => ({
+    at: o.getWorldPosition(v()),
+    turn: o.getWorldQuaternion(new T.Quaternion()),
+  }))
+  hero.position.set(0, 0, 0)
+  hero.rotation.y = 0
+  // Two-handed weapons bring their own gloves, which stay with them.
+  if (!rightHand) {
+    rightHand = freeHand.clone()
+    rightHand.scale.x = -1
+    arms[1].fore.add(rightHand)
+  }
+  rightHand.visible = selected > 0
+  freeHand.visible = true
+  support.visible = bang.visible = false
+  gun.visible = selected === 0
+}
+export function endFall() {
+  if (!fallen) return
+  fallen = null
+  rightHand.visible = false
+  gun.visible = true
+}
+// `k` goes from the last pose on foot (0) to the body on its own (1).
+export function fold(a, k) {
+  const turnOf = (i) =>
+    a.parts[i].g.quaternion.clone().multiply(a.parts[i].restQuaternion.clone().invert())
+  const at = (i, x, y, z) =>
+    v(x, y, z).sub(a.home[i]).applyQuaternion(turnOf(i)).add(a.parts[i].g.position)
+  pelvis.position.copy(at(3, 0, 0.93, 0))
+  pelvis.quaternion.copy(turnOf(3)).multiply(back)
+  spine.position.copy(at(3, 0, WAIST, 0)).lerp(at(1, 0, WAIST, 0), 0.5)
+  spine.quaternion.copy(turnOf(1)).multiply(back)
+  bendNeck(spine.quaternion.clone().invert().multiply(turnOf(0)).multiply(back))
+  spine.updateMatrixWorld()
+  // Lengths are the player's own. Only the directions come from the body.
+  const toward = (from, a, b, length) => from.clone().addScaledVector(b.sub(a).normalize(), length)
+  const rear = (i) => v(0, 0, -1).applyQuaternion(turnOf(i))
+  for (const { s, upper, fore } of arms) {
+    const i = s > 0 ? 7 : 13
+    const shoulder = body.localToWorld(v(s * 0.204, -0.295, 0)),
+      bend = at(i, -s * 0.294, 1.14, 0.026)
+    const elbow = toward(shoulder, at(i, -s * 0.226, 1.436, 0), bend.clone(), UPPER),
+      wrist = toward(elbow, bend, at(i + 1, -s * 0.32, 0.89, 0.121), FORE)
+    place(upper, shoulder, elbow, rear(i))
+    place(fore, elbow, wrist, rear(i + 1))
+  }
+  for (const { s, thigh, shin, boot } of legs) {
+    const i = s > 0 ? 4 : 10
+    const hip = at(3, -s * 0.105, 0.86, 0),
+      joint = at(i, -s * 0.17, 0.48, 0.066)
+    const knee = toward(hip, hip, joint.clone(), THIGH),
+      ankle = toward(knee, joint, at(i + 1, -s * 0.217, ANKLE, 0), SHIN)
+    place(thigh, hip, knee, rear(i))
+    place(shin, knee, ankle, rear(i + 1))
+    boot.position.copy(ankle)
+    boot.quaternion.copy(turnOf(i + 2)).multiply(back)
+  }
+  if (k < 1) {
+    const w = 1 - ease(k)
+    movable().forEach((o, i) => {
+      o.position.lerp(fallen[i].at, w)
+      o.quaternion.slerp(fallen[i].turn, w)
+    })
+  }
+  if (selected === 0) {
+    const { fore } = arms[1]
+    gun.quaternion.copy(fore.quaternion).multiply(turned(-1.25, 0))
+    gun.position
+      .copy(v(0, -FORE, 0).applyQuaternion(fore.quaternion).add(fore.position))
+      .sub(grips[0].right.clone().multiply(gun.scale).applyQuaternion(gun.quaternion))
+  }
+  hero.updateMatrixWorld()
 }
 
 // Grip positions for each wrist, in the space of the weapon.
@@ -825,7 +922,7 @@ export function pose({
 
   // Torso blades toward the weapon. The head keeps following the camera
   // even while the body walks somewhere else.
-  spine.position.y = WAIST - drop
+  spine.position.set(0, WAIST - drop, 0)
   spine.quaternion.copy(
     turned(
       -0.025 -
@@ -892,8 +989,11 @@ export function pose({
   gun.position.z -= 0.13 * Math.sin(PI * raised) * +!long
   gun.quaternion.copy(lowered).slerp(aimed, raised)
   if (loading > 0) {
-    const w = ease(loading * 1.7)
-    gun.position.lerp(long ? v(0.13, 1.25, -0.27) : v(0.1, 1.24, -0.36), w)
+    const w = ease(loading * 1.7),
+      hands = long ? v(0.13, 1.25, -0.27) : v(0.1, 1.24, -0.36)
+    // Behind cover the hands stay in front of the lowered chest.
+    hands.add(v(0, -sink(duck, aim, pace), -0.08 * duck))
+    gun.position.lerp(hands, w)
     gun.quaternion.slerp(turned(0.3, 0.36, -0.42), w)
   }
   gun.position.add(v(0, 0, 0.05 * recoil).applyQuaternion(gun.quaternion))

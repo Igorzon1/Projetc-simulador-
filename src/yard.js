@@ -35,6 +35,26 @@ export const ways = [
   { x: -EAST, z: -6, w: 4 },
   { x: EAST, z: -2, w: 4 },
 ]
+// Ways in for whoever attacks. Each one starts behind the wall, out of
+// sight, crosses the opening and ends inside.
+const GAP = 0.75
+export const entries = [
+  ...[-1, 1].map((s) => ({
+    name: 'portão',
+    path: [v(s * 8.2, 0, -20.4), v(s * 2.6, 0, -19.5), v(s * 1.9, 0, -16.8)],
+  })),
+  ...ways.slice(1).flatMap(({ x, z }) => {
+    const out = Math.sign(x)
+    return [-1, 1].map((s) => ({
+      name: x < 0 ? 'lateral oeste' : 'lateral leste',
+      path: [
+        v(x + out * 2, 0, z + GAP + s * 5),
+        v(x + out * 1.1, 0, z + GAP),
+        v(x - out * 1.3, 0, z + GAP),
+      ],
+    }))
+  }),
+]
 let motes
 export const makeYard = () =>
   makePlace(
@@ -329,12 +349,23 @@ function build(place) {
         1.2,
         0.3,
       ).rotation.set(0, -Math.sign(x) * half, half)
-      box(shell, dark, x, 0.5, z + s * 1.25, 0.5, 0.06, 0.08)
-      box(shell, dark, x, 0.45, z + s * 1.25, 0.07, 0.9, 0.07)
+      box(shell, dark, x, 0.5, z - 1.2 + s * 0.5, 0.5, 0.06, 0.08)
+      box(shell, dark, x, 0.45, z - 1.2 + s * 0.5, 0.07, 0.9, 0.07)
     }
+    // Pushed aside, so there is room to get in.
     for (const y of [0.52, 0.86]) {
-      box(shell, pale, x, y, z, 0.05, 0.2, 3)
-      sign(shell, signGold, 'stripes', x - Math.sign(x) * 0.03, y, z, 3, 0.18, -Math.sign(x) * half)
+      box(shell, pale, x, y, z - 1.2, 0.05, 0.2, 1.4)
+      sign(
+        shell,
+        signGold,
+        'stripes',
+        x - Math.sign(x) * 0.03,
+        y,
+        z - 1.2,
+        1.4,
+        0.18,
+        -Math.sign(x) * half,
+      )
     }
     // Lane behind it
     const out = Math.sign(x)
@@ -354,10 +385,12 @@ function build(place) {
   for (let i = 0; i < 15; i++) box(shell, iron, 4.6 + i * 0.42, 1.55, NORTH + 0.42, 0.06, 2.8, 0.06)
   for (const y of [0.24, 1.55, 2.9]) box(shell, iron, 7.5, y, NORTH + 0.42, 6.1, 0.1, 0.09)
   box(shell, gold, 4.1, 0.6, -17.5, 0.36, 1.2, 0.36, 0.03)
-  const boom = box(shell, pale, 0.1, 1.02, -17.5, 7.9, 0.12, 0.07)
-  sign(shell, signGold, 'stripes', 0.1, 1.02, -17.46, 7.9, 0.12)
-  sign(shell, signGold, 'stripes', 0.1, 1.02, -17.54, 7.9, 0.12, PI)
-  boom.updateMatrix()
+  // The boom is up: anyone can walk in.
+  const boom = group(shell, 4.1, 1.02, -17.5)
+  boom.rotation.z = -1.32
+  box(boom, pale, -4, 0, 0, 7.9, 0.12, 0.07)
+  sign(boom, signGold, 'stripes', -4, 0, 0.04, 7.9, 0.12)
+  sign(boom, signGold, 'stripes', -4, 0, -0.04, 7.9, 0.12, PI)
   cyl(shell, iron, -3.85, 0.5, -17.5, 0.05, 1)
   const booth = group(contents, 6.4, 0, -16.6)
   box(booth, concrete, 0, 0.55, 0, 2.2, 1.1, 1.9)

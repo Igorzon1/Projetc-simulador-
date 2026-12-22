@@ -4,9 +4,25 @@ O código importado para este repositório começa na versão 6. As entradas ant
 
 ## v7 (em desenvolvimento) · Câmera livre e quedas pelo ponto do tiro
 
-### Pátio de cargas (prévia do Ataque)
+### Ataque: inimigos, vida e queda do jogador
 
-- Novo cenário ao ar livre, no fim da tarde, atrás do Galpão 07: contêineres (um deles aberto para atravessar), caminhão baú, empilhadeira, barreiras de concreto, bobina, manilhas, caixas e barris. O portão e duas entradas laterais já estão prontos para a chegada dos inimigos, que ainda não existem.
+- Inimigos armados com carabina e escopeta entram pelo portão e pelas laterais. Correm até uma proteção, espiam, atiram em rajadas, recarregam e mudam de lugar. São no máximo quatro por vez, e só dois se expõem juntos. Um tiro no meio do corpo fere, mas não derruba a arma. Ela cai com um acerto firme no braço ou na mão, com um ferimento grave na parte de cima do corpo ou na queda. Quem perde a arma longa saca uma pistola, com uma mão só se o outro braço estiver ferido, e só foge se perder também a pistola.
+- Ferido ou desarmado ao lado da proteção, o inimigo volta para trás dela antes de atirar de novo.
+- Eles miram onde viram você pela última vez. Correr atrapalha a mira deles. Um tiro seu perto da proteção faz com que se abaixem.
+- O jogador tem 100 pontos de vida. Cabeça, tronco e pernas têm pesos diferentes. Agachado, os tiros passam por cima. A vida volta aos poucos após 4,2 s sem acerto.
+- Um arco em volta da mira mostra de onde veio o tiro. A borda da tela avermelha, e os sons têm lado e distância.
+- Sem vida, o personagem cai conforme o ponto do tiro, com as mesmas respostas dos NPCs. A tela **Você caiu** oferece **Tentar de novo** e **Menu inicial**.
+- Sangue moderado só no Ataque, com opção de desligar em **Ajustes**. Fumaça no cano, marcas de bala e poeira no cenário.
+- O Ataque fica parado enquanto o mouse está solto, para ninguém levar tiro sem poder reagir.
+- O Treino continua igual: os armados do Galpão 07 não atiram.
+- Correção: recarregar agachado levantava a arma e o corpo acima da proteção. Agora os dois ficam baixos até o próximo tiro ou mira.
+- Correção: agachado, o jogador ficava exposto por 1,5 s depois de cada tiro. Agora volta para trás da proteção em cerca de 0,35 s. Segurar o botão direito ou a rajada mantém a mira levantada.
+- Correção: quem perdia o equilíbrio encostado em uma caixa ou parede às vezes não terminava de se recuperar. Agora traz as botas para baixo do corpo.
+- Novo teste `tests/attack.cjs`. O teste do navegador passou a percorrer dano, pausa, queda e nova tentativa.
+
+### Pátio de cargas
+
+- Novo cenário ao ar livre, no fim da tarde, atrás do Galpão 07: contêineres (um deles aberto para atravessar), caminhão baú, empilhadeira, barreiras de concreto, bobina, manilhas, caixas e barris. O portão e duas entradas laterais servem à chegada dos inimigos.
 - No pátio, **Shift** corre e **C** agacha. Agachado, o corpo cabe atrás das barreiras. Ao mirar, o personagem sobe o bastante para atirar por cima. Correr abaixa a arma e levanta quem está agachado. No celular há um botão para cada um.
 - O pátio não tem câmera livre nem troca de alvos. O Treino no Galpão 07 continua igual, com os mesmos controles, e os armados seguem sem atirar.
 - O pátio só é montado quando alguém o escolhe no menu. Ao trocar de lugar, os corpos do outro cenário saem da física.
@@ -15,7 +31,7 @@ O código importado para este repositório começa na versão 6. As entradas ant
 
 ### Menu
 
-- O jogo abre em uma tela inicial, com o cenário escolhido em movimento ao fundo. **Treino** reúne Manequins, NPCs e Armados. **Ataque** abre a prévia do Pátio de cargas.
+- O jogo abre em uma tela inicial, com o cenário escolhido em movimento ao fundo. **Treino** reúne Manequins, NPCs e Armados. **Ataque** abre o Pátio de cargas.
 - **Esc** ou o botão **Menu** param a cena e abrem o menu de pausa, com Continuar, Reiniciar, Ajustes, Como jogar e Menu inicial. **Espaço** continua pausando sem menu, com câmera livre e avanço por passo.
 - A barra do topo ficou só com Câmera, Ajustes, Reiniciar e Menu. A troca de modo, o som, a tela cheia e a ajuda passaram para o menu. As teclas continuam as mesmas.
 - O painel **Física** passou a se chamar **Ajustes**.
@@ -49,6 +65,13 @@ O código importado para este repositório começa na versão 6. As entradas ant
 - A resolução automática age antes de o jogo travar, em passos pequenos, e volta quando há folga. Se reduzir a nitidez não ajuda, ela desfaz o passo. Na pausa, a imagem fica com a nitidez total.
 - O painel de ajustes ganhou a **Qualidade da imagem**, com Automática, Alta, Média e Baixa.
 - Novo teste `tests/quality.cjs`, com computadores simulados de várias velocidades.
+- A luta no pátio ficou mais leve e parou de engasgar ao atirar. Faíscas, clarões, cápsulas, lascas, sangue, pistolas e o corpo da queda são preparados na abertura e reaproveitados. Antes, a placa de vídeo remontava programas no meio da partida, mais de cem vezes em 43 segundos.
+- A física das quedas dá exatamente o mesmo resultado em menos da metade do tempo. O trabalho repetido a cada repetição do cálculo passou a ser feito uma vez só (`src/solver.js`).
+- Cada bala compara apenas com o que está perto dela. Ela acha o mesmo que a busca completa.
+- A sombra do cenário parado é desenhada uma vez e guardada. A cada quadro entram só as pessoas e os objetos soltos.
+- As peças do cenário e das pessoas deixaram de repetir cantos iguais, o que alivia a placa de vídeo sem mudar a imagem.
+- Entrar no pátio pela primeira vez leva cerca de 0,3 s a mais, porque tudo é preparado ali.
+- Novo teste `tests/speed.cjs`, que compara quedas e acertos com o cálculo original. O teste do navegador confere que nenhum programa da placa é refeito durante o Ataque.
 
 ## v6 · Variedade de quedas, patrulha e mobilidade
 
