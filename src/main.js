@@ -1,18 +1,4 @@
-import {
-  T,
-  v,
-  camera,
-  view,
-  renderer,
-  render,
-  ready,
-  flash,
-  clamp,
-  mix,
-  halo,
-  sceneFX,
-  hero,
-} from './engine.js'
+import { T, v, camera, renderer, render, ready, flash, clamp, mix, halo, sceneFX } from './engine.js'
 import { makeHangar, dust } from './hangar.js'
 import {
   initPhysics,
@@ -27,7 +13,19 @@ import {
   updateActors,
   resolvePlayerCollision,
 } from './physics.js'
-import { pose, selectWeapon, createPlayer, barrelTip, shellOrigin } from './player.js'
+import {
+  pose,
+  selectWeapon,
+  createPlayer,
+  showPlayer,
+  cadence,
+  wrap,
+  barrelTip,
+  shellOrigin,
+} from './player.js'
+import { createPacer, pace, LEVELS } from './quality.js'
+import { showMenu, initMenu, menuOpen, describeMode, MODES } from './menu.js'
+import { orbit, facing, resetShoulder } from './shoulder.js'
 import {
   land,
   enableSound,
@@ -70,11 +68,13 @@ let width = 0,
   height = 0,
   aspect = 1,
   fullRes = 1,
-  lowRes = false,
+  quality = 'auto',
+  drew = false,
   slowFrames = 0
+const pacer = createPacer()
 const keys = new Set(),
   stick = new T.Vector2(),
-  mouse = new T.Vector2(),
+  centre = new T.Vector2(),
   player = v(0, 1.64, 5)
 const bullets = [],
   ray = new T.Raycaster(),
@@ -93,20 +93,49 @@ let npc = true,
 const magazines = weapons.map((g) => g.capacity)
 weapons[0].icon = document.querySelector('.pistol').innerHTML
 const eyes = v(),
-  look = { free: false, pitch: 0, yaw: 0, fov: 1 }
+  look = { free: false, pitch: 0, yaw: 0, fov: 1, distance: 2.6 }
+// The figure on screen. `raise` keeps the weapon up for a moment after a
+// shot, `aimed` blends the pose, `stance` is where the player is looking
+// even while the free camera is away.
+const WALK = 2.7,
+  AIM_WALK = 1.75,
+  READY = 1.3,
+  START = v(0, 1.343, 0)
+const stance = { yaw: 0, pitch: 0 },
+  pivot = v(),
+  target = v()
+let aimed = 0,
+  raise = 0,
+  queued = false,
+  bodyYaw = 0,
+  heading = 0,
+  shuffle = 0,
+  sensitivity = 1
+// `lockWorks` is null until the browser answers the first request.
+let locked = false,
+  lockWorks = null,
+  resumeLock = false,
+  lockTries = 0,
+  freedAt = 0
+const steering = () => locked || lockWorks === false
 const oneDecimal = (x) => x.toFixed(1).replace('.', ',')
-const pausedGame = () => paused || modal.open || document.hidden
+const pausedGame = () => paused || modal.open || document.hidden || menuOpen() === 'pause'
 function size() {
   width = innerWidth
   height = innerHeight
   aspect = width / height
   fullRes = Math.min(devicePixelRatio || 1, 1.75, Math.sqrt(2580000 / (width * height)))
-  renderer.setPixelRatio(fullRes)
   renderer.setSize(width, height, false)
-  lowRes = false
-  camera.aspect = view.aspect = aspect
-  view.updateProjectionMatrix()
-  reposition()
+  setResolution()
+  camera.aspect = aspect
+  needPose = true
+}
+const leastShare = () => Math.min(1, Math.sqrt(395000 / (width * height)) / fullRes)
+// While paused there is no hurry, so the automatic picture is always sharp.
+function setResolution() {
+  const share =
+    quality === 'auto' ? (pausedGame() ? 1 : pacer.share) : Math.max(leastShare(), LEVELS[quality])
+  if (renderer.getPixelRatio() !== fullRes * share) renderer.setPixelRatio(fullRes * share)
 }
 function notify(s, time = 1.55) {
   $('toast').textContent = s
@@ -150,17 +179,13 @@ function changeWeapon(id, announce = true) {
   }
   needPose = true
 }
-const modes = ['dummies', 'people', 'armed']
 function mode(id) {
   if ($(id).getAttribute('aria-pressed') === 'true') return
   npc = id !== 'dummies'
   armed = id === 'armed'
-  for (const name of modes) $(name).setAttribute('aria-pressed', String(name === id))
+  describeMode(id)
   reset()
-  notify(
-    armed ? 'Patrulha armada · Sem disparos' : npc ? 'NPCs com vida' : 'Manequins articulados',
-    1.35,
-  )
+  notify(MODES[id].name, 1.35)
 }
 function createMeters() {
   for (const a of targets) {
@@ -224,22 +249,6 @@ function loaded() {
   ammo = weapons[weapon].capacity
   changeWeapon(weapon, false)
 }
-function reposition() {
-  aim.style.left = (mouse.x * 0.5 + 0.5) * width + 'px'
-  aim.style.top = (0.5 - mouse.y * 0.5) * height + 'px'
-}
-function moveAim(e) {
-  mouse.set((e.clientX / width) * 2 - 1, 1 - (e.clientY / height) * 2)
-  needPose = true
-  aim.style.opacity = '1'
-  reposition()
-}
-function idleAim() {
-  mouse.set(0, 0)
-  reposition()
-  aim.style.opacity = '1'
-  needPose = true
-}
 function setZoom(value) {
   zoomGoal = value
   $('zoomTouch').classList.toggle('active', !!value)
@@ -249,7 +258,6 @@ function reset() {
   clearFX()
   resetPhysics(npc, armed)
   magazines.forEach((m, i) => (magazines[i] = weapons[i].capacity))
-  setCamera(false)
   loaded()
   hideInfo()
   bullets.forEach((b) => {
@@ -258,12 +266,13 @@ function reset() {
   })
   bullets.length = 0
   player.set(0, 1.64, 5)
+  setCamera(false)
+  frameScene()
   shotAge = 10
   t = 0
   step = walk = motion = elapsed = 0
   keys.clear()
   stick.set(0, 0)
-  idleAim()
   setZoom(0)
   zoom = 0
   setPaused(false)
@@ -279,7 +288,7 @@ function setPaused(p) {
   $('pause').setAttribute('aria-label', p ? 'Continuar' : 'Pausar')
   $('pause').title = (p ? 'Continuar' : 'Pausar') + ' (Espaço)'
   if (p) {
-    held = false
+    held = queued = false
     firePointer = null
     $('fireTouch').classList.remove('active')
     keys.clear()
@@ -299,26 +308,61 @@ function rate(s) {
   rates.forEach((el) => el.setAttribute('aria-pressed', String(+el.dataset.speed === speed)))
   setPaused(false)
 }
+function setQuality(level) {
+  quality = level
+  for (const el of document.getElementsByName('quality')) el.checked = el.value === level
+  dirty = true
+}
 function setPhysics() {
   gravity = +$('gravity').value
   force = +$('force').value
   $('gravityVal').textContent = oneDecimal(gravity) + ' m/s²'
   $('forceVal').textContent = oneDecimal(force) + '×'
+  sensitivity = +$('sensitivity').value
+  $('sensitivityVal').textContent = oneDecimal(sensitivity) + '×'
   sim.gravity.set(0, -gravity, 0)
   if (!$('data').checked) hideInfo()
 }
 function options(tab) {
-  held = false
+  letGo()
+  resumeLock = locked
+  if (locked) document.exitPointerLock()
+  $('options').hidden = tab !== 'options'
+  $('guide').hidden = tab !== 'guide'
+  modal.showModal()
+  modal.scrollTop = 0
+}
+// Lets go of everything the player was holding down.
+function letGo() {
+  held = queued = false
   firePointer = null
   $('fireTouch').classList.remove('active')
   pointer = null
   keys.clear()
   setZoom(0)
-  idleAim()
-  $('options').hidden = tab !== 'options'
-  $('guide').hidden = tab !== 'guide'
-  modal.showModal()
-  modal.scrollTop = 0
+}
+function openMenu(kind) {
+  letGo()
+  showMenu(kind)
+  if (locked) document.exitPointerLock()
+  dirty = true
+}
+function closeMenu() {
+  showMenu(null)
+  last = 0
+  needPose = true
+  // A finger has no pointer to hand over.
+  if (!matchMedia('(pointer: coarse)').matches) capture()
+}
+function play() {
+  enableSound()
+  reset()
+  notify('Galpão 07 · ' + $('where').textContent, 1.35)
+  closeMenu()
+}
+function leave() {
+  reset()
+  openMenu('title')
 }
 async function fullscreen() {
   try {
@@ -337,17 +381,17 @@ function changeSound() {
     sound('click')
   }
 }
-function firingPoint(node) {
-  // Convert view-model coordinates through projection into the world camera.
-  const p = node.getWorldPosition(v()),
-    depth = -p.z
-  p.project(view)
-  return p
-    .unproject(camera)
-    .sub(camera.position)
-    .normalize()
-    .multiplyScalar(depth * 0.64)
-    .add(camera.position)
+const worldPoint = (node) => node.getWorldPosition(v())
+// The barrel can poke through a crate the player is leaning on, or the
+// target can be closer than the muzzle. Fire from the chest in both cases.
+function muzzle(end) {
+  const tip = worldPoint(barrelTip),
+    chest = v(player.x, 1.45, player.z)
+  const reach = tip.distanceTo(chest)
+  if (end.distanceTo(chest) < reach + 0.05) return chest
+  sweep.set(chest, tip.clone().sub(chest).normalize())
+  sweep.far = reach
+  return hitTest(sweep) ? chest : tip
 }
 function shoot(automatic = false) {
   const gun = weapons[weapon]
@@ -358,13 +402,25 @@ function shoot(automatic = false) {
     reloadWeapon()
     return
   }
+  if (!look.free) {
+    raise = READY
+    if (paused) {
+      aimed = 1
+      bodyYaw = look.yaw
+    } else if (aimed < 0.8) {
+      // Bring the weapon up first. The shot follows a few frames later.
+      queued = !automatic
+      needPose = true
+      return
+    }
+  }
   updateView(0)
-  ray.setFromCamera(mouse, camera)
+  ray.setFromCamera(centre, camera)
+  // Nothing between the camera and the player's shoulder can be hit.
+  if (!look.free) ray.ray.origin.copy(pivot)
   const initial = hitTest(ray),
     end = initial?.point || ray.ray.at(34, v())
-  let start = look.free ? ray.ray.at(0.086, v()) : firingPoint(barrelTip)
-  if (start.distanceTo(camera.position) > end.distanceTo(camera.position) - 0.12)
-    start = ray.ray.at(0.035, v())
+  const start = look.free ? ray.ray.at(0.086, v()) : muzzle(end)
   const forward = end.clone().sub(start).normalize()
   const side = v(1, 0, 0).applyQuaternion(camera.quaternion)
   const up = v(0, 1, 0).applyQuaternion(camera.quaternion)
@@ -389,7 +445,7 @@ function shoot(automatic = false) {
     })
   }
   alertActors(start)
-  if (!look.free) eject(firingPoint(shellOrigin), start)
+  if (!look.free) eject(worldPoint(shellOrigin), start, bodyYaw)
   sound(gun.sound)
   ammo--
   drawAmmo()
@@ -446,24 +502,25 @@ function tick(delta) {
   }
   const forward = +keys.has('KeyW') - keys.has('KeyS') - stick.y,
     right = +keys.has('KeyD') - keys.has('KeyA') + stick.x
-  const n = Math.max(1, Math.hypot(forward, right)),
-    dx = (delta * 2.7) / n
   if (!look.free) {
-    const pan = Math.atan2(player.x, Math.max(2.9, player.z + 2.9)) * 0.88
-    const yaw = pan + look.yaw
-    const moveX = right * Math.cos(yaw) - forward * Math.sin(yaw)
-    const moveZ = -right * Math.sin(yaw) - forward * Math.cos(yaw)
-    player.x += moveX * dx
-    player.z += moveZ * dx
+    const top = mix(WALK, AIM_WALK, aimed),
+      n = Math.max(1, Math.hypot(forward, right)),
+      from = player.clone()
+    player.x += ((right * Math.cos(look.yaw) - forward * Math.sin(look.yaw)) * delta * top) / n
+    player.z += ((-right * Math.sin(look.yaw) - forward * Math.cos(look.yaw)) * delta * top) / n
     resolvePlayerCollision(player)
-    walk = mix(walk, Math.min(1, Math.hypot(forward, right)), 1 - Math.exp(-delta * 14))
-    step += walk * delta * 9
+    // Legs follow the distance really covered, so they stop against a wall.
+    const moved = from.sub(player).negate()
+    const speed = Math.min(top, moved.length() / delta)
+    if (speed > 0.2) heading = Math.atan2(-moved.x, -moved.z)
+    walk = mix(walk, speed, 1 - Math.exp(-delta * 12))
   } else walk = 0
+  step += cadence(Math.max(walk, shuffle)) * delta
   if (held && weapon === 1 && !paused && ammo > 0 && shotAge >= weapons[weapon].gap) shoot(true)
   if (npc) updateActors(delta)
   updateFX(delta, gravity)
   updateProjectiles(delta)
-  if (motion > 0 || targets.some((a) => a.human && a.fallen && a.hp > 0 && !a.ground)) {
+  if (motion > 0 || targets.some((a) => a.collapse || (a.human && a.fallen && a.hp > 0 && !a.ground))) {
     stepPhysics(delta)
     motion = Math.max(0, motion - delta)
     if (
@@ -474,39 +531,80 @@ function tick(delta) {
     if (shotAge > 0.011) dirty = true
   }
 }
+// Opening view, with the first character under the crosshair.
+function frameScene() {
+  Object.assign(look, facing(player, START, aspect), { distance: 2.6 })
+  bodyYaw = heading = look.yaw
+  aimed = raise = shuffle = 0
+  queued = false
+  resetShoulder()
+}
 function setCamera(free) {
-  if (free) {
-    eyes.copy(camera.position)
-    look.yaw = camera.rotation.y
-    look.pitch = camera.rotation.x
-  } else {
-    look.pitch = 0
-    look.yaw = 0
+  if (free && !look.free) eyes.copy(camera.position)
+  if (!free && look.free) {
+    look.yaw = stance.yaw
+    look.pitch = stance.pitch
   }
   look.fov = 1
   look.free = free
-  hero.visible = !free
   $('camera').setAttribute('aria-pressed', String(free))
   $('camera').querySelector('span').textContent = free ? 'Livre' : 'Câmera'
   setZoom(0)
   zoom = 0
   needPose = true
-  held = false
+  held = queued = false
   firePointer = null
   $('fireTouch').classList.remove('active')
-  idleAim()
+}
+function recentre() {
+  setCamera(false)
+  look.yaw = bodyYaw
+  look.pitch = -0.04
+  look.distance = 2.6
 }
 function toggleCamera() {
   setCamera(!look.free)
-  if (!paused) notify(look.free ? 'Câmera livre · Arraste para girar' : 'Câmera no ombro', 1.45)
+  if (!paused) notify(look.free ? 'Câmera livre · WASD para voar' : 'Câmera no ombro', 1.45)
 }
 function turn(dx, dy) {
   look.yaw += dx
-  look.pitch = clamp(look.pitch + dy, -1.42, 1.36)
+  look.pitch = clamp(look.pitch + dy, look.free ? -1.42 : -1.2, look.free ? 1.36 : 1.05)
   needPose = true
 }
+// Slower while aiming or zoomed in, so small corrections stay easy.
+function steer(dx, dy) {
+  const k = 0.0022 * sensitivity * (1 - 0.42 * zoom) * (look.free ? look.fov : 1)
+  turn(-clamp(dx, -260, 260) * k, -clamp(dy, -260, 260) * k)
+}
+function showCapture() {
+  document.body.classList.toggle('steering', steering())
+}
+function lockDenied() {
+  // A refusal after Esc is only a cooldown. One on the first request means
+  // this page can't capture the mouse, so steer with the bare movement.
+  if (lockWorks) {
+    // It lasts about a second, so ask once more when it is over.
+    if (lockTries-- > 0) setTimeout(() => !menuOpen() && !modal.open && requestLock(), 1300)
+    return
+  }
+  lockWorks = false
+  showCapture()
+}
+function capture() {
+  lockTries = 1
+  requestLock()
+}
+function requestLock() {
+  if (steering()) return
+  if (!game.requestPointerLock) return lockDenied()
+  try {
+    game.requestPointerLock()?.catch?.(lockDenied)
+  } catch {
+    lockDenied()
+  }
+}
 function moveCamera(d) {
-  if (modal.open || document.hidden) return
+  if (modal.open || document.hidden || menuOpen()) return
   const horizontal = +keys.has('ArrowLeft') - keys.has('ArrowRight')
   const vertical = +keys.has('ArrowUp') - keys.has('ArrowDown')
   if (horizontal || vertical) turn(d * horizontal * 1.58, d * vertical * 1.27)
@@ -522,41 +620,90 @@ function moveCamera(d) {
     needPose = true
   }
 }
+// Behind the title the camera drifts slowly past the player's shoulder.
+function titleView(portrait) {
+  const drift = Math.sin(t * 0.17)
+  camera.fov = 45 + portrait * 22
+  camera.position.set(-1.75 + drift * 0.3, 1.52 + 0.05 * Math.sin(t * 0.23), 7)
+  camera.lookAt(0.75 + drift * 0.12, 1.2, 0)
+}
 function updateView(delta) {
-  zoom = mix(zoom, zoomGoal, 1 - Math.exp(-delta * 15))
+  zoom = mix(zoom, zoomGoal, 1 - Math.exp(-delta * 13))
+  raise = Math.max(0, raise - delta * speed)
+  const ready = !look.free && (zoomGoal > 0 || raise > 0 || held)
+  aimed = mix(aimed, +ready, 1 - Math.exp(-delta * (ready ? 24 : 7)))
+  if (Math.abs(aimed - +ready) < 0.004) aimed = +ready
   const load = Math.sin((reload / weapons[weapon].load) * Math.PI)
   kick = weapons[weapon].kick * Math.min(1, shotAge * 48) * Math.exp(-Math.max(0, shotAge - 0.023) * 12)
   blast = clamp(1 - shotAge / 0.064, 0, 1)
   const shake = kick * Math.sin(shotAge * 82)
   const portrait = clamp((1.34 - aspect) / 0.87, 0, 1)
-  camera.fov = clamp((49 + portrait * 30) * (1 - 0.34 * zoom) * look.fov - kick * 0.47, 19, 99)
-  camera.position.copy(player)
-  camera.position.z += portrait * clamp(0.63 / aspect - 1, 0, 1.45) * 1.63
-  camera.position.y += Math.sin(step * 2) * 0.018 * walk
-  camera.position.x += Math.cos(step) * 0.025 * walk
-  const pan = Math.atan2(player.x, Math.max(2.9, player.z + 2.9)) * 0.88
-  const tilt = Math.atan2(1.343 - player.y, Math.max(1.2, Math.hypot(player.x, camera.position.z)))
-  if (look.free) camera.position.copy(eyes)
-  camera.rotation.set(
-    (look.free ? 0 : tilt) + look.pitch + 0.017 * kick + 0.003 * shake - zoom * mouse.y * 0.145,
-    (look.free ? 0 : pan) + look.yaw - 0.005 * shake - zoom * mouse.x * 0.145 * aspect,
-    shake * 0.004,
-    'YXZ',
-  )
+  if (menuOpen() === 'title') {
+    titleView(portrait)
+  } else if (look.free) {
+    camera.position.copy(eyes)
+    camera.fov = (49 + portrait * 30) * (1 - 0.34 * zoom) * look.fov - kick * 0.47
+  } else {
+    stance.yaw = look.yaw
+    stance.pitch = look.pitch
+    camera.fov = (49 + portrait * 22) * (1 - 0.22 * zoom) - kick * 0.47
+    pivot.copy(
+      orbit(camera, player, look.yaw, look.pitch, mix(look.distance, 1.3, zoom), aspect, delta),
+    )
+    camera.position.y += Math.sin(step * 2) * 0.006 * walk
+  }
+  camera.fov = clamp(camera.fov, 19, 99)
+  if (menuOpen() !== 'title')
+    camera.rotation.set(
+      look.pitch + 0.017 * kick + 0.003 * shake,
+      look.yaw - 0.005 * shake,
+      shake * 0.004,
+      'YXZ',
+    )
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
+  if (!look.free) target.copy(pivot).addScaledVector(camera.getWorldDirection(v()), 9)
   dust(t)
-  const ax = Math.atan(mouse.x * aspect * Math.tan((camera.fov * Math.PI) / 360)),
-    ay = Math.atan(mouse.y * Math.tan((camera.fov * Math.PI) / 360))
-  pose(aspect, zoom, ax, ay, kick, load, walk, step, t, blast)
+  // Aiming squares the figure with the camera. Otherwise it faces where it
+  // walks and the camera is free to circle around it.
+  const before = bodyYaw
+  if (ready) bodyYaw += wrap(stance.yaw - bodyYaw) * (1 - Math.exp(-delta * 20))
+  else if (walk > 0.15) bodyYaw += wrap(heading - bodyYaw) * (1 - Math.exp(-delta * speed * 9))
+  if (delta > 0) {
+    const spin = Math.min(0.55, (Math.abs(bodyYaw - before) / delta) * 0.3)
+    shuffle = mix(shuffle, walk > 0.15 || spin < 0.05 ? 0 : spin, 1 - Math.exp(-delta * 10))
+  }
+  pose({
+    at: player,
+    yaw: bodyYaw,
+    look: stance,
+    target,
+    aim: aimed,
+    pace: Math.max(walk, shuffle),
+    step,
+    heading: walk > 0.15 ? heading : bodyYaw,
+    recoil: kick,
+    loading: load,
+    t,
+    blast,
+  })
+  // In a tight corner the camera can end up inside the player's head.
+  const { x, z } = camera.position
+  showPlayer(look.free || Math.hypot(x - player.x, z - player.z) > 0.36)
   showMeters()
-  flash(blast, look.free ? camera.position : firingPoint(barrelTip))
+  flash(blast, look.free ? camera.position : worldPoint(barrelTip))
+  aim.style.opacity = look.free ? 1 : 0.5 + 0.5 * aimed
   aim.style.transform = 'scale(' + (1 + kick * 0.7 - zoom * 0.16) + ')'
 }
 function frame(now) {
   requestAnimationFrame(frame)
+  // Nobody is playing behind the title, so half the frames are enough.
+  const title = menuOpen() === 'title'
+  if (title && now - last < 28 && !dirty) return
   let delta = last > 0 ? clamp((now - last) / 1000, 0, 0.14) : 0
   last = now
+  const timed = drew && !pausedGame() && !title
+  drew = false
   moveCamera(delta)
   if (toastEnd > 0 && now >= toastEnd) {
     $('toast').style.display = 'none'
@@ -564,6 +711,10 @@ function frame(now) {
   }
   if (infoEnd > 0 && now >= infoEnd && !pausedGame()) hideInfo()
   if (pausedGame() && !dirty && !needPose) return
+  if (queued && aimed >= 0.8) {
+    queued = false
+    shoot()
+  }
   if (!pausedGame()) {
     elapsed += firstShotFrame ? Math.min(delta * speed, 0.025) : delta * speed
     firstShotFrame = false
@@ -577,20 +728,19 @@ function frame(now) {
     targets.some((a) => a.human && a.hp > 0 && (a.fallen || armed)) ||
     reload > 0 ||
     walk > 0.02 ||
+    queued ||
+    (aimed > 0 && aimed < 1) ||
     (zoom !== zoomGoal && Math.abs(zoom - zoomGoal) > 0.003)
   if (delta > 0.057) slowFrames = Math.min(slowFrames + 1, 19)
   else if (delta < 0.032) slowFrames = Math.max(0, slowFrames - 1)
-  if (slowFrames > 4 && !moving && !needPose && !dirty && !lowRes && !pausedGame() && shotAge > 4.4)
-    return
-  const lower = slowFrames > 4 && moving && !pausedGame() && fullRes * fullRes * width * height > 395000
-  if (lowRes !== lower) {
-    lowRes = lower
-    renderer.setPixelRatio(lowRes ? Math.sqrt(395000 / width / height) : fullRes)
-  }
+  if (slowFrames > 4 && !moving && !needPose && !dirty && !pausedGame() && shotAge > 4.4) return
+  if (timed && quality === 'auto') pace(pacer, delta, leastShare())
+  setResolution()
   updateView(pausedGame() ? 0 : delta)
-  render(dirty || (npc && !pausedGame()))
+  render(dirty || needPose || moving || (npc && !pausedGame()))
   dirty = false
   needPose = false
+  drew = true
 }
 function controls() {
   const on = (id, fn) =>
@@ -598,7 +748,7 @@ function controls() {
       fn(e)
       e.currentTarget.blur()
     })
-  for (const name of modes) on(name, () => mode(name))
+  for (const name in MODES) on(name, () => mode(name))
   on('weapon', () => changeWeapon((weapon + 1) % weapons.length))
   on('camera', toggleCamera)
   on('step', stepOnce)
@@ -613,16 +763,34 @@ function controls() {
   )
   on('reset', reset)
   on('settings', () => options('options'))
-  on('help', () => options('guide'))
+  on('openMenu', () => openMenu('pause'))
+  initMenu({
+    play,
+    resume: closeMenu,
+    restart: () => {
+      reset()
+      closeMenu()
+    },
+    leave,
+    menuSettings: () => options('options'),
+    help: () => options('guide'),
+  })
+  modal.addEventListener('close', () => {
+    if (resumeLock) capture()
+    resumeLock = false
+  })
   on('close', () => modal.close())
   on('back', () => modal.close())
   on('restore', () => {
     $('gravity').value = 9.8
     $('force').value = 1
+    $('sensitivity').value = 1
     $('trace').checked = $('data').checked = true
     setPhysics()
+    setQuality('auto')
   })
-  for (let id of ['force', 'gravity', 'trace', 'data']) $(id).oninput = setPhysics
+  for (let id of ['force', 'gravity', 'sensitivity', 'trace', 'data']) $(id).oninput = setPhysics
+  for (const el of document.getElementsByName('quality')) el.onchange = () => setQuality(el.value)
   modal.addEventListener('click', (e) => {
     if (e.target !== modal) return
     let r = modal.getBoundingClientRect()
@@ -648,7 +816,6 @@ function controls() {
       fireBtn.setPointerCapture(e.pointerId)
     } catch {}
     fireBtn.classList.add('active')
-    idleAim()
     held = !paused
     shoot()
   })
@@ -665,66 +832,67 @@ function controls() {
     'wheel',
     (e) => {
       e.preventDefault()
-      look.fov = clamp(look.fov * Math.exp(e.deltaY * 0.001), 0.55, 1.35)
+      const factor = Math.exp(e.deltaY * 0.001)
+      if (look.free) look.fov = clamp(look.fov * factor, 0.55, 1.35)
+      else look.distance = clamp(look.distance * factor, 1.7, 4.2)
       needPose = true
     },
     { passive: false },
   )
+  document.addEventListener('pointerlockchange', () => {
+    locked = document.pointerLockElement === game
+    if (locked) lockWorks = true
+    else {
+      held = false
+      setZoom(0)
+      freedAt = performance.now()
+      // Esc, or another window, took the mouse from a running scene. With the
+      // simulation paused it is only free to press the buttons on the screen.
+      if (!paused && !modal.open && !menuOpen()) openMenu('pause')
+    }
+    showCapture()
+  })
+  document.addEventListener('pointerlockerror', lockDenied)
   game.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && !modal.open) {
-      moveAim(e)
+    if (modal.open) return
+    // The first click only hands the mouse over to the camera.
+    if (!steering()) {
+      capture()
+      return
+    }
+    if (e.button === 0) {
       held = !paused
       shoot()
     }
+    if (e.button === 2) setZoom(1)
   })
   window.addEventListener('mouseup', (e) => {
     if (e.button === 0) held = false
+    if (e.button === 2) setZoom(0)
   })
+  game.addEventListener('mousemove', (e) => {
+    if (steering() && !modal.open) steer(e.movementX, e.movementY)
+  })
+  // Touch: one finger on the scene turns the camera.
   game.addEventListener('pointerdown', (e) => {
-    if (modal.open) return
-    if (e.pointerType !== 'touch' && e.button === 0) return
-    if (e.pointerType === 'touch') {
-      e.preventDefault()
-      idleAim()
-    }
+    if (modal.open || e.pointerType !== 'touch') return
+    e.preventDefault()
     if (pointer) return
-    pointer = {
-      id: e.pointerId,
-      x: e.clientX,
-      y: e.clientY,
-      touch: e.pointerType === 'touch',
-      drag: false,
-    }
+    pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false }
     game.setPointerCapture(e.pointerId)
-    if (!pointer.touch && e.button === 2) {
-      moveAim(e)
-      setZoom(1)
-    }
   })
   game.addEventListener('pointermove', (e) => {
-    if (pointer && e.pointerId === pointer.id) {
-      const dx = e.clientX - pointer.x,
-        dy = e.clientY - pointer.y
-      if (!pointer.drag && Math.hypot(dx, dy) < 6) return
-      pointer.drag = true
-      pointer.x = e.clientX
-      pointer.y = e.clientY
-      if (!pointer.touch) setZoom(0)
-      turn((-dx * 3.4) / width, (-dy * 2.1) / height)
-      idleAim()
-    } else if (!pausedGame() && e.pointerType !== 'touch') moveAim(e)
-  })
-  game.addEventListener('pointerleave', (e) => {
-    if (e.pointerType === 'mouse' && !pausedGame() && !pointer) idleAim()
+    if (!pointer || e.pointerId !== pointer.id) return
+    const dx = e.clientX - pointer.x,
+      dy = e.clientY - pointer.y
+    if (!pointer.drag && Math.hypot(dx, dy) < 6) return
+    pointer.drag = true
+    pointer.x = e.clientX
+    pointer.y = e.clientY
+    turn((-dx * 3.4 * sensitivity) / width, (-dy * 2.1 * sensitivity) / height)
   })
   function release(e) {
-    if (!pointer || pointer.id !== e.pointerId) return
-    if (!pointer.touch) {
-      held = false
-      if (pointer.drag) moveAim(e)
-      setZoom(0)
-    }
-    pointer = null
+    if (pointer?.id === e.pointerId) pointer = null
   }
   window.addEventListener('pointerup', release)
   window.addEventListener('pointercancel', release)
@@ -753,6 +921,23 @@ function controls() {
   }
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || modal.open || e.repeat) return
+    if (e.code === 'Escape') {
+      // Some browsers also report the Esc that has just freed the mouse.
+      if (performance.now() - freedAt < 250) return
+      if (!menuOpen()) openMenu('pause')
+      else if (menuOpen() === 'pause') closeMenu()
+      return
+    }
+    if (menuOpen()) {
+      const act = {
+        KeyF: fullscreen,
+        KeyM: changeSound,
+        KeyH: () => options('guide'),
+        KeyP: () => options('options'),
+      }[e.code]
+      act?.()
+      return
+    }
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
     if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(e.code))
       e.preventDefault()
@@ -762,7 +947,7 @@ function controls() {
         toggleCamera()
         break
       case 'Home':
-        setCamera(false)
+        recentre()
         break
       case 'KeyN':
         mode(armed ? 'dummies' : npc ? 'armed' : 'people')
@@ -831,7 +1016,10 @@ async function start() {
   controls()
   setPhysics()
   size()
+  frameScene()
   loaded()
+  describeMode('people')
+  openMenu('title')
   updateView(0)
   render(true)
   readyToPlay = true

@@ -1,4 +1,5 @@
 import { longGun } from './longGun.js'
+import { human } from './people.js'
 import {
   T,
   hero,
@@ -19,10 +20,13 @@ import {
   halo,
   rand,
   clamp,
+  mix,
+  cast,
+  shadow,
 } from './engine.js'
-const fabric = (c, p = 0.12) => mat(c, 'cloth', 1.95, 2, p)
-const leather = (c, p = 0.12) => mat(c, 'grain', 1.41, 2, p)
-const metal = (c, p = 0.55) => mat(c, 'steel', 1.18, 2, p)
+const fabric = (c, p = 0.12) => mat(c, 'cloth', 1.95, 4, p)
+const leather = (c, p = 0.12) => mat(c, 'grain', 1.41, 4, p)
+const metal = (c, p = 0.55) => mat(c, 'steel', 1.18, 4, p)
 const shirt = fabric(0x447379),
   trim = fabric(0x294c50),
   stitch = fabric(0xa9a586),
@@ -43,10 +47,16 @@ const shirt = fabric(0x447379),
   silver = metal(0x848989),
   glove = leather(0x262729, 0.07),
   ochre = leather(0xe28635, 0.18)
-const body = group(hero),
-  head = group(body, 0, -0.093, -0.048),
-  armPivot = group(body, 0, -0.268, 0),
-  gun = group(armPivot),
+// The figure faces -Z. The spine turns at the waist and carries the head
+// and torso. Limbs and weapon are posed in the space of the whole figure.
+const WAIST = 0.98,
+  pelvis = group(hero),
+  spine = group(hero, 0, WAIST, 0),
+  body = group(spine, 0, 1.73 - WAIST, 0),
+  REST = v(0, -0.093, -0.012),
+  head = group(body, REST.x, REST.y, REST.z),
+  gun = group(hero),
+  support = group(gun),
   slide = group(gun),
   bang = group(gun)
 export const barrelTip = group(gun, 0, 0.073, -0.199),
@@ -55,15 +65,57 @@ let flame, glow, clip
 function sew(g, m, points, width = 0.001) {
   return line(g, m, points, width, 24, false, 5)
 }
+// The neck stays rooted in the collar and bends along its length. Only the
+// top follows the head, which nods from just below the ears. Points are in
+// the space of the head at rest.
+const ROOT = v(0, -0.2, 0.026),
+  NOD = v(0, -0.098, 0.018),
+  soft = []
+function supple(m) {
+  const { position, normal } = m.geometry.attributes
+  m.position.copy(REST)
+  soft.push({ m, at: position.array.slice(), n: normal.array.slice() })
+}
+function bendNeck(turn) {
+  const neck = new T.Quaternion().slerp(turn, 0.42)
+  const shift = NOD.clone()
+    .sub(ROOT)
+    .applyQuaternion(neck)
+    .add(ROOT)
+    .sub(NOD.clone().applyQuaternion(turn))
+  head.quaternion.copy(turn)
+  head.position.copy(REST).add(shift)
+  const a = v(),
+    b = v()
+  for (const { m, at, n } of soft) {
+    const { position, normal } = m.geometry.attributes
+    for (let i = 0; i < at.length; i += 3) {
+      const w = ease((at[i + 1] + 0.225) / 0.135)
+      a.fromArray(at, i)
+      b.copy(a).applyQuaternion(turn).add(shift)
+      a.lerp(b, w).toArray(position.array, i)
+      a.fromArray(n, i)
+      b.copy(a).applyQuaternion(turn)
+      a.lerp(b, w).normalize().toArray(normal.array, i)
+    }
+    position.needsUpdate = normal.needsUpdate = true
+  }
+}
 function hat() {
   // Neck, short hair, fitted cotton cap with stitched panels
   let h = head
-  loft(h, skin, [
-    [-0.24, 0.097, 0.09, 0.028],
-    [-0.16, 0.085, 0.082, 0.014],
-    [-0.103, 0.078, 0.074, 0.029],
-    [-0.054, 0.08, 0.07, 0.012],
-  ])
+  supple(
+    loft(body, skin, [
+      [-0.24, 0.097, 0.09, 0.028],
+      [-0.215, 0.093, 0.087, 0.024],
+      [-0.19, 0.089, 0.085, 0.019],
+      [-0.16, 0.085, 0.082, 0.014],
+      [-0.13, 0.081, 0.077, 0.021],
+      [-0.103, 0.078, 0.074, 0.029],
+      [-0.08, 0.079, 0.072, 0.02],
+      [-0.054, 0.08, 0.07, 0.012],
+    ]),
+  )
   loft(
     h,
     skin,
@@ -186,6 +238,7 @@ function hat() {
     a.setZ(i, a.getZ(i) + 2.6 * a.getX(i) ** 2 - 0.1 * a.getY(i) + 0.016)
   bill.computeVertexNormals()
   mesh(h, bill, cap, 0, -0.004, 0).rotation.x = half
+  face(h)
   // Ear defenders, yokes, coiled lead
   for (let s of [-1, 1]) {
     const e = group(h, s * 0.103, -0.047, 0.01)
@@ -241,8 +294,8 @@ function hat() {
     false,
     12,
   )
-  line(
-    h,
+  const cord = line(
+    body,
     plastic,
     [
       [0.113, -0.086, 0.035],
@@ -254,7 +307,44 @@ function hat() {
     0.0042,
     24,
   )
+  supple(cord)
   batch(head)
+}
+// The old framing never showed the front of the head.
+function face(h) {
+  loft(
+    h,
+    skin,
+    [
+      [-0.078, 0.013, 0.012, -0.108],
+      [-0.068, 0.019, 0.019, -0.111],
+      [-0.052, 0.013, 0.017, -0.108],
+      [-0.016, 0.01, 0.01, -0.1],
+    ],
+    16,
+  )
+  loft(
+    h,
+    hair,
+    [
+      [-0.161, 0.012, 0.012, -0.075],
+      [-0.147, 0.053, 0.055, -0.069],
+      [-0.117, 0.077, 0.083, -0.036],
+      [-0.093, 0.087, 0.09, -0.023],
+      [-0.066, 0.09, 0.084, -0.015],
+    ],
+    32,
+    0.84,
+    ([x, y, z], a, i) => [x, y + (i === 4 ? -Math.cos(a) * 0.017 : 0), z],
+  )
+  sphere(h, skin2, 0, -0.105, -0.119, 0.026, 0.005, 0.006)
+  for (const s of [-1, 1]) {
+    sphere(h, hair, s * 0.022, -0.089, -0.113, 0.028, 0.009, 0.01).rotation.z = -s * 0.22
+    const lens = box(h, plastic, s * 0.039, -0.04, -0.109, 0.071, 0.037, 0.012, 0.006)
+    lens.rotation.y = -s * 0.27
+    box(h, dark, s * 0.081, -0.034, -0.056, 0.006, 0.008, 0.098)
+  }
+  box(h, dark, 0, -0.033, -0.117, 0.024, 0.007, 0.007)
 }
 function torso() {
   const b = group(body)
@@ -262,7 +352,7 @@ function torso() {
     b,
     shirt,
     [
-      [-0.85, 0.18, 0.145, 0.083],
+      [-0.74, 0.178, 0.137, 0.066],
       [-0.52, 0.213, 0.162, 0.035],
       [-0.372, 0.245, 0.163, 0.024],
       [-0.313, 0.251, 0.154, 0.021],
@@ -280,8 +370,8 @@ function torso() {
     b,
     vest,
     [
-      [-0.91, 0.211, 0.177, 0.111],
-      [-0.681, 0.232, 0.179, 0.079],
+      [-0.71, 0.205, 0.168, 0.083],
+      [-0.64, 0.226, 0.176, 0.073],
       [-0.46, 0.255, 0.187, 0.047],
       [-0.342, 0.251, 0.172, 0.033],
       [-0.28, 0.198, 0.149, 0.016],
@@ -323,7 +413,23 @@ function torso() {
   box(b, plastic, 0, -0.332, 0.277, 0.133, 0.055, 0.009, 0.003)
   for (let i = -1; i <= 1; i++)
     box(b, ochre, i * 0.024, -0.332, 0.282, 0.014, 0.033, 0.004).rotation.z = -0.39
+  // Magazine pouches and a radio, seen when the camera comes around.
+  for (let i = -1; i <= 1; i++) {
+    box(b, web, i * 0.098, -0.52, -0.137, 0.086, 0.145, 0.052, 0.012)
+    box(b, strap, i * 0.098, -0.468, -0.146, 0.088, 0.052, 0.047, 0.009)
+    box(b, plastic, i * 0.098, -0.49, -0.171, 0.026, 0.015, 0.006, 0.002)
+  }
+  box(b, plastic, -0.136, -0.375, -0.151, 0.05, 0.096, 0.036, 0.007)
+  cyl(b, dark, -0.151, -0.294, -0.148, 0.004, 0.09)
   batch(b)
+  // The bust leaned back for the old fixed framing. Stand it upright.
+  const lean = new T.Matrix4().makeShear(0, 0, 0, 0, 0, 0)
+  lean.elements[6] = 0.14
+  lean.elements[14] = 0.14 * 0.26
+  b.children.forEach((m) => {
+    m.geometry.applyMatrix4(lean)
+    m.geometry.computeVertexNormals()
+  })
 }
 function limb(parent, start, end, sections, m, folds) {
   let d = end.clone().sub(start),
@@ -350,30 +456,27 @@ function limb(parent, start, end, sections, m, folds) {
   )
   return g
 }
-const armTypes = [],
-  receivers = []
-let selected = 0
-function arms(long = false) {
-  const arm = group(armPivot)
-  armTypes.push(arm)
+const receivers = [],
+  arms = [],
+  legs = []
+let selected = 0,
+  freeHand
+const UPPER = 0.305,
+  FORE = 0.3,
+  THIGH = 0.391,
+  SHIN = 0.368,
+  ANKLE = 0.121
+// Each bone hangs from its joint along -Y, so the solver only turns it.
+function makeArms() {
   for (let s of [-1, 1]) {
-    const shoulder = v(s * 0.204, -0.027, 0),
-      elbow = long
-        ? s > 0
-          ? v(0.347, -0.224, -0.151)
-          : v(-0.104, -0.153, -0.286)
-        : s > 0
-          ? v(0.317, -0.148, -0.253)
-          : v(-0.104, -0.184, -0.281),
-      wrist = long
-        ? s > 0
-          ? v(0.205, 0.046, -0.273)
-          : v(0.11, 0.085, -0.58)
-        : s > 0
-          ? v(0.201, 0.064, -0.506)
-          : v(0.098, 0.062, -0.551)
+    const upper = group(hero),
+      fore = group(hero),
+      shoulder = v(),
+      elbow = v(0, -UPPER, 0),
+      wrist = v(0, -FORE, 0)
+    arms.push({ s, upper, fore })
     let sleeve = limb(
-      arm,
+      upper,
       shoulder,
       elbow,
       [
@@ -400,7 +503,7 @@ function arms(long = false) {
     cyl(sleeve, trim, 0, L * 0.54, 0, 0.084, 0.012, 0.083, 48)
     cyl(sleeve, shirt, 0, L * 0.535, 0, 0.085, 0.006, 0.084, 48)
     const up = limb(
-      arm,
+      upper,
       shoulder,
       elbow,
       [
@@ -418,8 +521,8 @@ function arms(long = false) {
       false,
     )
     limb(
-      arm,
-      elbow,
+      fore,
+      shoulder,
       wrist,
       [
         [-0.13, 0.001],
@@ -437,12 +540,12 @@ function arms(long = false) {
       false,
     )
     if (s > 0) {
-      cyl(up, mat(0x443830, 'grain', 1.5, 2, 0.08), 0, L * 0.684, 0, 0.077, 0.015, 0.078, 48)
+      cyl(up, mat(0x443830, 'grain', 1.5, 4, 0.08), 0, L * 0.684, 0, 0.077, 0.015, 0.078, 48)
       cyl(up, skin2, 0, L * 0.738, 0, 0.073, 0.004, 0.074, 48)
     }
     let gloveBase = limb(
-      arm,
-      elbow,
+      fore,
+      shoulder,
       wrist,
       [
         [0.799, 0.037],
@@ -455,13 +558,45 @@ function arms(long = false) {
       glove,
       false,
     )
-    cyl(gloveBase, rubber, 0, elbow.distanceTo(wrist) * 0.89, 0, 0.045, 0.031, 0.046, 32)
+    cyl(gloveBase, rubber, 0, FORE * 0.89, 0, 0.045, 0.031, 0.046, 32)
+    batch(upper)
+    if (s < 0) {
+      // Seen while the pistol is lowered. The grip has its own left hand.
+      freeHand = group(fore, 0, -FORE, 0)
+      sphere(freeHand, glove, 0, -0.045, 0, 0.026, 0.052, 0.044)
+      for (let i = 0; i < 4; i++)
+        sphere(freeHand, glove, 0.006, -0.1, 0.029 - i * 0.019, 0.013, 0.043, 0.011, 10).rotation.z =
+          0.2
+      sphere(freeHand, glove, 0.013, -0.052, -0.044, 0.014, 0.041, 0.014, 10).rotation.x = 0.42
+      box(freeHand, web, -0.024, -0.052, 0, 0.008, 0.052, 0.062, 0.003)
+      batch(freeHand)
+    } else batch(fore)
   }
-  batch(arm)
+}
+// Trousers and boots share the wardrobe built for the other characters.
+function makeLegs() {
+  const turned = (parent, index, x, y, z) => {
+    const m = human(index, 2)
+    m.rotation.y = PI
+    m.position.set(x, y, z)
+    parent.add(m)
+  }
+  turned(pelvis, 3, 0, -0.009, 0)
+  for (const s of [-1, 1]) {
+    const i = s < 0 ? 10 : 4
+    const leg = { s, thigh: group(hero), shin: group(hero), boot: group(hero) }
+    turned(leg.thigh, i, 0, -THIGH * 0.487, 0)
+    turned(leg.shin, i + 1, 0, -SHIN * 0.49, 0)
+    turned(leg.boot, i + 2, 0, 0.064 - ANKLE, -0.048)
+    legs.push(leg)
+  }
+  // Drop-leg holster on the strong side.
+  const g = legs[1].thigh
+  box(g, plastic, 0.1, -0.09, -0.004, 0.03, 0.17, 0.075, 0.01)
+  box(g, web, 0.03, -0.075, 0, 0.142, 0.022, 0.198, 0.02)
+  box(g, web, 0.03, -0.135, 0, 0.136, 0.022, 0.186, 0.02)
 }
 function pistol() {
-  gun.position.set(0.14, 0.083, -0.566)
-  gun.scale.setScalar(1.12)
   const base = group(gun)
   receivers.push(base)
   let grip = box(base, rubber, 0, -0.004, -0.004, 0.041, 0.131, 0.062, 0.008)
@@ -489,18 +624,20 @@ function pistol() {
   clip = box(gun, dark, 0, -0.075, 0.014, 0.045, 0.018, 0.067, 0.003)
   let hand = sphere(base, glove, 0.027, -0.003, 0.037, 0.042, 0.053, 0.068)
   hand.rotation.x = 0.48
-  sphere(base, glove, -0.037, -0.006, 0.013, 0.043, 0.055, 0.07).rotation.x = -0.29
+  sphere(support, glove, -0.037, -0.006, 0.013, 0.043, 0.055, 0.07).rotation.x = -0.29
   for (let i = 0; i < 4; i++) {
     let y = 0.016 - 0.017 * i
     let knuckle = box(base, i === 0 ? glove : rubber, 0.032, y, -0.016, 0.044, 0.018, 0.066, 0.008)
     knuckle.rotation.y = 0.19
     box(base, glove, 0.021, y - 0.007, -0.043, 0.045, 0.016, 0.04, 0.007).rotation.y = -0.32
-    box(base, glove, -0.014, y - 0.009, -0.056, 0.064, 0.018, 0.046, 0.008).rotation.y = 0.31
+    box(support, glove, -0.014, y - 0.009, -0.056, 0.064, 0.018, 0.046, 0.008).rotation.y = 0.31
+    box(base, glove, -0.022, y - 0.007, -0.019, 0.02, 0.016, 0.043, 0.006)
     sphere(base, web, 0.052 - i * 0.001, y, 0.012, 0.007, 0.007, 0.019, 10)
   }
-  box(base, glove, -0.029, 0.031, -0.015, 0.024, 0.026, 0.105, 0.01).rotation.x = 0.17
+  box(support, glove, -0.029, 0.031, -0.015, 0.024, 0.026, 0.105, 0.01).rotation.x = 0.17
   box(base, glove, 0.022, 0.026, 0.038, 0.037, 0.019, 0.074, 0.008).rotation.z = 0.75
   batch(base)
+  batch(support)
   batch(slide)
   const flashTex = paint(256, 256, (c) => {
     c.translate(128, 128)
@@ -535,61 +672,203 @@ function pistol() {
   bang.add(flame)
   glow = halo(0, 0, 0, 0.76, 0.71, 0xff9327, 0.86, bang)
 }
+// Boots, in world space, for the tests to check that they don't slide.
+export const boots = () => legs.map(({ boot }) => boot.getWorldPosition(v()))
+let ground
 export function createPlayer() {
   hat()
   torso()
-  arms()
-  arms(true)
+  makeArms()
+  makeLegs()
   pistol()
   for (const pump of [false, true]) {
     const model = longGun(pump, true)
     gun.add(model)
     receivers.push(model)
   }
+  cast(hero)
+  // The muzzle flash is light, it must not reach the shadow map.
+  bang.traverse((o) => o.layers.disable(1))
+  ground = shadow(0, 0, 0.92, 0.78, 0.62)
   selectWeapon(0)
 }
 export function selectWeapon(id) {
   selected = id
-  armTypes.forEach((a, i) => (a.visible = +!!id === i))
   receivers.forEach((m, i) => (m.visible = id === i))
-  clip.visible = slide.visible = id === 0
-  gun.position.set(...(id ? [0.144, 0.073, -0.336] : [0.14, 0.083, -0.566]))
+  clip.visible = slide.visible = support.visible = id === 0
   gun.scale.setScalar(id ? 1.02 : 1.12)
   barrelTip.position.set(0, id ? 0.099 : 0.073, [-0.199, -0.56, -0.674][id])
   bang.position.copy(barrelTip.position)
   bang.position.z -= 0.046
 }
-export function pose(aspect, zoom, xaim, yaim, recoil, loading, walk, step, t, blast) {
-  let side = Math.min(1, aspect / 1.51),
-    portrait = clamp((1.2 - aspect) * 1.25, 0, 1)
-  let shiftX =
-    (-0.522 + 0.004 * Math.cos(t * 1.7) - 0.042 * zoom) * side -
-    0.116 * portrait -
-    0.085 * Math.max(-xaim, 0)
-  body.position.set(
-    shiftX + Math.sin(step) * walk * 0.024,
-    -0.044 + Math.sin(t * 1.99) * 0.003 - walk * 0.017 * Math.abs(Math.cos(step)) - 0.204 * portrait,
-    -1.03 + zoom * 0.147 - portrait * 0.51,
+export function showPlayer(visible) {
+  hero.visible = ground.visible = visible
+}
+
+// Grip positions for each wrist, in the space of the weapon.
+const grips = [
+  { right: v(0.048, -0.015, 0.054), left: v(-0.037, -0.019, 0.013) },
+  { right: v(0.06, -0.026, 0.062), left: v(-0.033, 0.012, -0.239) },
+]
+const DUTY = 0.54
+const ease = (x) => {
+  x = clamp(x, 0, 1)
+  return x * x * (3 - 2 * x)
+}
+const turned = (x, y, z = 0) => new T.Quaternion().setFromEuler(new T.Euler(x, y, z, 'YXZ'))
+export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+// Half the distance a boot covers while planted, and the phase speed that
+// keeps it still on the floor at that pace.
+const stride = (pace) => (0.16 + 0.085 * pace) * Math.min(1, pace / 0.5)
+export const cadence = (pace) => (pace < 0.02 ? 0 : (pace * DUTY * PI) / stride(pace))
+
+const basis = new T.Matrix4()
+function place(bone, from, to, front) {
+  const y = from.clone().sub(to).normalize()
+  const x = y.clone().cross(front).normalize()
+  bone.position.copy(from)
+  bone.quaternion.setFromRotationMatrix(basis.makeBasis(x, y, x.clone().cross(y)))
+}
+// Two bones reach for a goal and bend toward the pole. Returns the end.
+function chain(upper, lower, start, goal, a, b, pole, front) {
+  const aim = goal.clone().sub(start)
+  const d = clamp(aim.length(), Math.abs(a - b) + 0.03, a + b - 0.0004)
+  aim.normalize()
+  const along = (a * a - b * b + d * d) / (2 * d)
+  const side = pole.clone().addScaledVector(aim, -pole.dot(aim)).normalize()
+  const joint = start
+    .clone()
+    .addScaledVector(aim, along)
+    .addScaledVector(side, Math.sqrt(Math.max(0, a * a - along * along)))
+  const end = start.clone().addScaledVector(aim, d)
+  place(upper, start, joint, front)
+  place(lower, joint, end, front)
+  return end
+}
+
+// `yaw` turns the whole figure. `heading` is the direction of travel and
+// `look` the direction of the camera, both as world angles.
+export function pose({ at, yaw, look, target, aim, pace, step, heading, recoil, loading, t, blast }) {
+  hero.position.set(at.x, 0, at.z)
+  hero.rotation.y = yaw
+  hero.updateMatrixWorld()
+  ground.position.x = at.x
+  ground.position.z = at.z
+  const going = wrap(heading - yaw),
+    travel = v(-Math.sin(going), 0, -Math.cos(going)),
+    straight = Math.cos(going),
+    walk = Math.min(1, pace / 1.2),
+    reach = stride(pace),
+    raised = ease(aim),
+    breath = Math.sin(t * 1.9)
+  const drop = 0.014 + 0.012 * raised + walk * (0.016 + 0.008 * pace + 0.014 * Math.cos(step * 2))
+
+  // Legs. A planted boot travels back under the hip, then swings ahead.
+  pelvis.position.set(0.012 * walk * Math.sin(step), 0.93 - drop, 0)
+  pelvis.rotation.set(-0.03 * walk * straight, 0.11 * walk * Math.cos(step) * straight, 0)
+  for (const { s, thigh, shin, boot } of legs) {
+    const phase = (((step / (2 * PI) + (s < 0 ? 0.5 : 0)) % 1) + 1) % 1
+    const swing = phase > DUTY ? (phase - DUTY) / (1 - DUTY) : 0
+    const along = swing ? 2 * ease(swing) - 1 : 1 - (2 * phase) / DUTY
+    const lift = Math.sin(PI * swing)
+    const heel = swing ? 1 - ease(swing * 1.7) : ease((phase / DUTY - 0.62) / 0.38)
+    const hip = v(s * 0.1, 0.86 - drop, 0).add(v(pelvis.position.x, 0, 0))
+    const ankle = v(
+      s * mix(mix(0.135, 0.165, raised), 0.095, walk * Math.abs(straight)),
+      ANKLE + walk * (lift * (0.05 + 0.03 * pace) + 0.05 * heel * Math.max(0, straight)),
+      s * mix(0.03, 0.12, raised) * (1 - 0.7 * walk * Math.abs(straight)),
+    ).addScaledVector(travel, along * reach)
+    const end = chain(thigh, shin, hip, ankle, THIGH, SHIN, v(s * 0.16, 0, -1), v(0, 0, 1))
+    boot.position.copy(end)
+    boot.quaternion.copy(
+      turned(
+        walk *
+          straight *
+          (-0.62 * heel + 0.24 * (swing ? ease((swing - 0.5) * 2) : 1 - ease(phase * 7))),
+        -s * mix(0.17, 0.05, walk),
+      ),
+    )
+  }
+
+  // Torso blades toward the weapon. The head keeps following the camera
+  // even while the body walks somewhere else.
+  spine.position.y = WAIST - drop
+  spine.quaternion.copy(
+    turned(
+      -0.025 -
+        0.028 * pace * straight * (1 - 0.5 * raised) +
+        raised * (look.pitch * 0.3 - 0.05) +
+        0.035 * recoil -
+        0.05 * loading,
+      -0.36 * raised - 0.09 * walk * Math.cos(step) * straight * (1 - raised),
+      0.018 * walk * Math.sin(step),
+    ),
   )
-  body.rotation.set(
-    -0.034 + recoil * 0.039 + loading * 0.09,
-    -0.252 * side - 0.075 * xaim - 0.12 * portrait,
-    0.031 + 0.021 * walk * Math.sin(step),
-    'YXZ',
+  const turn = wrap(look.yaw - yaw)
+  const attention = 1 - ease((Math.abs(turn) - 1.9) / 0.7)
+  bendNeck(
+    spine.quaternion
+      .clone()
+      .invert()
+      .multiply(
+        turned(
+          clamp(look.pitch * mix(0.6, 0.72, raised), -0.52, 0.5) * attention - 0.24 * loading,
+          clamp(turn, -1.12, 1.12) * attention,
+          -0.07 * raised,
+        ),
+      ),
   )
-  head.rotation.set(-0.08 + 0.17 * yaim + 0.13 * loading, -0.2 - 0.4 * xaim, 0.08, 'YXZ')
-  armPivot.rotation.set(
-    0.056 + 0.61 * yaim + 0.121 * recoil + 0.108 * portrait - 0.63 * loading + 0.055 * zoom,
-    -0.71 * xaim + 0.161 * (1 - side) - 0.103 * portrait + 0.15 * loading,
-    -0.38 * loading,
-    'YXZ',
+  spine.updateMatrixWorld()
+  const socket = (s) => hero.worldToLocal(body.localToWorld(v(s * 0.204, -0.295 + 0.003 * breath, 0)))
+  const shoulders = { '-1': socket(-1), 1: socket(1) }
+
+  // Weapon: hanging or held low across the chest, raised, and reloading.
+  const long = selected > 0,
+    grip = grips[+long]
+  const point = hero.worldToLocal(target.clone())
+  const centre = v(0, 1.435 - drop, 0)
+  const sight = point
+    .clone()
+    .sub(centre)
+    .sub(v(0.17, 0.12, 0))
+  const aimed = turned(
+    Math.atan2(sight.y, Math.hypot(sight.x, sight.z)),
+    Math.atan2(-sight.x, -sight.z),
   )
-  gun.rotation.set(
-    -0.04 + 0.198 * recoil + 0.5 * loading,
-    (selected ? 0.044 : 0.059) * side - 0.07 * xaim,
-    0.04 - 0.33 * loading,
-    'YXZ',
-  )
+  const swingArm = 0.17 * walk * Math.cos(step) * straight
+  const lowered = long
+    ? turned(-0.55 + 0.02 * breath, 0.75 + 0.05 * walk * Math.sin(step), 0.15)
+    : turned(-1.32 + swingArm * 0.9, 0.06, 0.05)
+  const rest = long
+    ? v(0.11, 1.16 - drop + 0.012 * walk * Math.sin(step * 2), -0.21)
+    : v(0.272, 0.838 - drop + 0.02 * Math.abs(swingArm), -0.05 + swingArm)
+  const hold = (long ? v(0.15, 0.03, -0.31) : v(0.19, 0.035, -0.5)).applyQuaternion(aimed).add(centre)
+  gun.position.lerpVectors(rest, hold, raised)
+  // Swing out in front of the thigh instead of cutting through the vest.
+  gun.position.z -= 0.13 * Math.sin(PI * raised) * +!long
+  gun.quaternion.copy(lowered).slerp(aimed, raised)
+  if (loading > 0) {
+    const w = ease(loading * 1.7)
+    gun.position.lerp(long ? v(0.13, 1.25, -0.27) : v(0.1, 1.24, -0.36), w)
+    gun.quaternion.slerp(turned(0.3, 0.36, -0.42), w)
+  }
+  gun.position.add(v(0, 0, 0.05 * recoil).applyQuaternion(gun.quaternion))
+  gun.quaternion.multiply(turned(0.17 * recoil, 0))
+  gun.updateMatrix()
+
+  const both = long ? 1 : Math.max(ease((aim - 0.45) / 0.45), ease(loading * 2.2))
+  support.visible = !long && both > 0.6
+  freeHand.visible = !long && both <= 0.6
+  for (const { s, upper, fore } of arms) {
+    const wrist = (s > 0 ? grip.right : grip.left).clone()
+    if (s < 0) wrist.lerp(long ? v(-0.03, -0.06, -0.1) : v(-0.03, -0.12, 0.03), loading)
+    wrist.applyMatrix4(gun.matrix)
+    if (s < 0) wrist.lerpVectors(v(-0.285, 0.868 - drop, -0.035 - swingArm), wrist.clone(), both)
+    const bent = s > 0 ? Math.max(raised, +long, loading) : both
+    const pole = v(s * 0.35, -0.12, 1).lerp(v(s * 0.72, -1, 0.22), bent)
+    chain(upper, fore, shoulders[s], wrist, UPPER, FORE, pole, v(0, 0, 1).lerp(v(0, 1, 0.3), bent))
+  }
+
   slide.position.z = recoil * 0.038
   clip.position.y = -0.075 - loading * 0.064
   bang.visible = blast > 0.02

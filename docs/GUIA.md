@@ -2,23 +2,29 @@
 
 Simulador 3D em terceira pessoa para experimentar impactos, reações e quedas. Abra `dist/index.html` em um navegador atualizado com WebGL 2 e aceleração gráfica. O HTML inclui os modelos procedurais, os materiais, as fontes e o código. O som é sintetizado no navegador.
 
+## O que testar na versão 7
+
+**Menu.** O jogo abre em uma tela inicial com o Galpão 07 ao fundo. **Treino** mostra os três modos e o botão **Jogar**. **Ataque** aparece como "Em breve" e ainda não abre. Durante o jogo, **Esc** ou o botão **Menu** param a cena e abrem as opções Continuar, Reiniciar, Ajustes, Como jogar e Menu inicial. O modo do Treino também pode ser trocado ali. As setas e **Enter** funcionam no menu. Para observar a cena parada sem o menu, continue usando **Espaço**.
+
+**Câmera livre em terceira pessoa.** Escolha **Jogar** e mova o mouse. Dê uma volta completa em torno do personagem parado: o corpo não vira. Ande com **W, A, S, D** e olhe para outro lado. Segure o botão direito e veja a arma subir e a câmera chegar perto do ombro, com a mira no mesmo ponto. Encoste em uma parede ou caixa: a câmera se aproxima sem atravessar.
+
 ## O que testar na versão 6
 
 **Quedas diferentes.** Selecione NPCs, escopeta e 0,5×. Faça o mesmo disparo no pé em várias rodadas e use **T** entre elas. Observe qual pé está à frente, quando o joelho cede e como os braços se abrem. Tente também repetir o teste no modo Manequins.
 
-O simulador alterna quatro formas de perder o apoio. O corpo pode avançar sobre o pé de apoio, ceder para o lado ferido, compensar para o lado oposto ou girar sobre a base. Cada alvo mantém o histórico das escolhas ao reiniciar. A resposta também leva em conta a posição dos pés, a distribuição do peso, a velocidade anterior e o sentido do impacto. As articulações e as colisões determinam a posição final. Ainda podem ocorrer quedas parecidas. Os pontos de vida e o limite de dano por arma permanecem iguais.
+Nos manequins e nos impactos nas pernas, o simulador alterna quatro formas de perder o apoio. O corpo pode avançar sobre o pé de apoio, ceder para o lado ferido, compensar para o lado oposto ou girar sobre a base. Cada alvo mantém o histórico das escolhas ao reiniciar. A resposta também leva em conta a posição dos pés, a distribuição do peso, a velocidade anterior e o sentido do impacto. As articulações e as colisões determinam a posição final. Ainda podem ocorrer quedas parecidas. Os pontos de vida e o limite de dano por arma permanecem iguais.
 
-**Armados.** Selecione o terceiro botão no topo ou pressione **N** a partir do modo NPCs. Os três personagens carregam duas carabinas e uma escopeta ao todo. Andam por trechos do galpão, param para observar e não disparam. Para testar a reação do grupo, dispare no piso. Os NPCs se deslocam em ritmos diferentes, agacham atrás de barreiras numeradas, espiam e voltam a patrulhar quando a área fica em silêncio. Novos disparos prolongam o tempo de proteção. O botão de pausa e a câmera livre permitem examinar os movimentos de lado.
+**Armados.** Selecione **Armados** no menu ou pressione **N** a partir do modo NPCs. Os três personagens carregam duas carabinas e uma escopeta ao todo. Andam por trechos do galpão, param para observar e não disparam. Para testar a reação do grupo, dispare no piso. Os NPCs se deslocam em ritmos diferentes, agacham atrás de barreiras numeradas, espiam e voltam a patrulhar quando a área fica em silêncio. Novos disparos prolongam o tempo de proteção. O botão de pausa e a câmera livre permitem examinar os movimentos de lado.
 
 Os trajetos de patrulha e as barreiras são próprios deste cenário. Cada NPC tem uma área de proteção e ajusta a posição levando em conta a origem do disparo. As barreiras têm colisão e bloqueiam os projéteis que as atingem. Um NPC ferido na perna passa a andar mais devagar. Ao cair ou quando o braço é atingido, o personagem solta a arma. Um acerto direto apenas no objeto também pode desarmá-lo sem causar dano ao personagem. A arma solta tem física própria e volta à mão ao reiniciar.
 
 ## Experimento rápido
 
 1. Comece em **NPCs**. Selecione **0,5×**. Observe como o personagem apoia o outro pé e levanta os braços quando perde o equilíbrio. Cada personagem tem 100 pontos de vida e pode continuar de pé mesmo depois de atingido.
-2. Mude para **Manequins** no topo da tela e repita o disparo no mesmo ponto. Nesse modo o primeiro impacto libera as articulações.
-3. Pause com **Espaço** e pressione **C**. A câmera livre permite andar ao redor dos personagens enquanto a simulação está parada. Arraste com o botão direito para girar. Pressione **C** de novo para voltar ao ombro.
+2. Mude para **Manequins** no menu (**Esc**) ou com **N** e repita o disparo no mesmo ponto. Nesse modo o primeiro impacto libera as articulações.
+3. Pause com **Espaço** e pressione **C**. A câmera livre permite andar ao redor dos personagens enquanto a simulação está parada. Mova o mouse para girar. Pressione **C** de novo para voltar ao ombro.
 4. Para acompanhar o projétil, pause antes de atirar. O disparo avança o primeiro passo. Use **1 passo** ou **.** para avançar mais 1/120 de segundo por vez.
-5. Compare a pistola, a carabina automática e a escopeta. Em **Física**, altere o impulso ou a gravidade e reinicie com **T**. O cenário volta ao ponto de partida e os ajustes são preservados.
+5. Compare a pistola, a carabina automática e a escopeta. Em **Ajustes**, altere o impulso ou a gravidade e reinicie com **T**. O cenário volta ao ponto de partida e os ajustes são preservados.
 
 ## Recuo do pé e reação no chão na versão 5
 
@@ -27,6 +33,43 @@ Para comparar, selecione **Manequins** e **0,5×**. Observe de lado o que aconte
 Passe para **NPCs** e repita com a escopeta. Se o personagem cair com vida, deixe a simulação a **1×** e use **C** para observar de perto. Depois de estabilizar, ele respira, levanta a cabeça e o peito, tenta se apoiar com um braço e recolhe a perna ferida. As tentativas se alternam com pausas. O lado do apoio acompanha a posição da queda.
 
 Um novo impacto devolve o controle à física a partir da posição atual. Se ainda houver pontos de vida, os gestos são retomados quando o corpo se apoia de novo. Quando a vida termina, as articulações podem entrar em repouso e os gestos cessam. Os manequins seguem apenas a física. Não há recuperação automática para a postura em pé.
+
+## Quedas pelo ponto do tiro na versão 7
+
+Nos modos NPCs e Armados, o jogo mede por onde a linha do tiro passou no corpo e de que lado ela veio. A tabela mostra a tendência de cada ponto. O resultado de cada rodada também depende da postura, do movimento, dos ferimentos anteriores e da resistência do personagem, que muda a cada **T**.
+
+| Ponto | Tendência |
+| --- | --- |
+| Meio da testa | Apaga na hora e cai para trás. Mais alto, tomba rígido. Perto dos olhos, desce mole. |
+| Lado da cabeça | A cabeça vira e o personagem cambaleia para o lado atingido. |
+| Têmpora, com tiro vindo do lado | Cambaleia no sentido do tiro. |
+| Raspão na cabeça | Atordoa. A maioria recupera o equilíbrio. |
+| Nuca | Cai para a frente sem proteger o rosto. |
+| Meio do peito | Trava e perde a força aos poucos. Pode ajoelhar e ir para a frente ou tombar para trás. |
+| Ombro ou lado do peito | O tronco gira e o personagem dá um passo para compensar. |
+| Costas | Dá passos para a frente e cai de bruços. |
+| Barriga | Dobra o corpo para a frente e os joelhos cedem. |
+| Quadril ou coxa | A perna daquele lado falha e o corpo cai para o mesmo lado. |
+
+Um tiro que atravessa a cabeça tira toda a vida. Peito, barriga e quadril só mostram a queda completa quando a vida acaba. Antes disso, o personagem recua, dobra o corpo ou dá um passo e volta a se equilibrar. Com pouca vida, às vezes ele cai ainda vivo.
+
+Um roteiro rápido em **0,5×**:
+
+1. Acerte o meio da testa, pressione **T** e acerte o lado da cabeça. Compare o tempo que o personagem fica em pé.
+2. Repita o lado da cabeça cinco vezes, sempre com **T** entre os tiros. Conte os passos.
+3. Dê três tiros de pistola no meio do peito. Depois repita no ombro e na barriga.
+4. Atire de novo enquanto o personagem cambaleia. O empurrão se soma à reação.
+
+## Qualidade da imagem
+
+O painel **Ajustes** tem quatro opções de qualidade. Elas mudam só a nitidez. A física, as quedas e a mira continuam iguais.
+
+| Opção | O que faz |
+| --- | --- |
+| Automática | Começa nítida e reduz aos poucos se o jogo ficar lento. Na pausa, volta à nitidez total. |
+| Alta | Nitidez total o tempo todo. |
+| Média | Três quartos da largura e da altura. |
+| Baixa | Pouco mais da metade da largura e da altura, para computadores e celulares mais simples. |
 
 ## Reações por região e por arma
 
@@ -52,11 +95,13 @@ Os acertos nas duas pernas e de armas diferentes se acumulam. A perda de apoio e
 
 ## Como a simulação funciona
 
-Na visão sobre o ombro, um raio parte da câmera para definir o ponto de mira. Um projétil sai da posição visual do cano. Na câmera livre, ele parte da linha de visão. A cada intervalo de 1/120 de segundo, o simulador integra a gravidade e testa o segmento percorrido contra os objetos. A distância e o tempo de voo são estimativas do jogo. A escopeta simula vários projéteis, cada um com trajetória própria.
+Na visão sobre o ombro, um raio parte da altura do ombro, na linha da câmera, para definir o ponto de mira. Um projétil sai da posição visual do cano. Na câmera livre, ele parte da linha de visão. A cada intervalo de 1/120 de segundo, o simulador integra a gravidade e testa o segmento percorrido contra os objetos. A distância e o tempo de voo são estimativas do jogo. A escopeta simula vários projéteis, cada um com trajetória própria.
 
-Cada personagem tem 16 segmentos. No modo NPC, os passos e os gestos de proteção são animados a partir das articulações. A posição do quadril e dos pés determina os ângulos das pernas. O personagem pode cambalear, mancar ou proteger um membro. Ao perder o apoio ou esgotar os pontos de vida, o NPC tenta manter o equilíbrio por uma fração de segundo. Essa fase dura aproximadamente 0,09 a 0,48 segundo na gravidade padrão e pode ser interrompida por outro impacto. A física de corpos rígidos então assume a pose, a velocidade e a rotação de cada segmento. A direção da queda depende dos apoios, do movimento anterior, dos impulsos e das colisões. No modo manequim, isso acontece já no primeiro impacto. Os barris e as caixas de papelão também se movem.
+Cada personagem tem 16 segmentos. No modo NPC, os passos e os gestos de proteção são animados a partir das articulações. A posição do quadril e dos pés determina os ângulos das pernas. O personagem pode cambalear, mancar ou proteger um membro. Ao perder o apoio ou esgotar os pontos de vida, o NPC tenta manter o equilíbrio por uma fração de segundo. Essa fase vai de menos de um décimo de segundo, em um tiro no meio da testa, a cerca de dois segundos, em um tiro no lado da cabeça. A física de corpos rígidos então assume a pose, a velocidade e a rotação de cada segmento. A direção da queda depende dos apoios, do movimento anterior, dos impulsos e das colisões. No modo manequim, isso acontece já no primeiro impacto. Os barris e as caixas de papelão também se movem.
 
 ## Verificação da queda
+
+O teste em `tests/falls.cjs` repete cada ponto do corpo várias vezes. Ele confere o lado da queda, o tempo em pé, os passos e se a bota apoiada não desliza.
 
 Os testes repetem impactos idênticos e comparam as trajetórias da cabeça, do tronco e das mãos. Também verificam o contato das duas mãos na arma, o bloqueio por barreiras, o retorno à patrulha, o desarmamento e a queda de um personagem andando. A sequência aleatória dos testes é reproduzível. Use a variável de ambiente `IMPACTO_SEED` para mudar a sequência dos testes de física. O jogo usa a aleatoriedade normal do navegador.
 

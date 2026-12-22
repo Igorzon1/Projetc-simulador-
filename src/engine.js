@@ -4,14 +4,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export { T }
 export const v = (...p) => new T.Vector3(...p),
   world = new T.Scene(),
-  hero = new T.Scene(),
+  hero = new T.Group(),
   sceneFX = new T.Scene()
 export const PI = Math.PI,
   half = PI / 2,
   clamp = T.MathUtils.clamp,
   mix = T.MathUtils.lerp
-export const camera = new T.PerspectiveCamera(49, 1, 0.045, 55),
-  view = new T.PerspectiveCamera(48, 1, 0.035, 7)
+world.add(hero)
+export const camera = new T.PerspectiveCamera(49, 1, 0.045, 55)
 const canvas = typeof document === 'undefined' ? null : document.getElementById('game')
 export const renderer =
   canvas &&
@@ -118,7 +118,9 @@ vec3 lamp(vec3 lp, vec3 n,vec3 eye,float gloss){
 }
 void main(){
  vec4 al=texture2D(tex,U);
+#ifdef CUTOUT
  if(al.a<.23)discard;
+#endif
  vec3 eye=normalize(cameraPosition-P);
  float dist=distance(cameraPosition,P);
  vec3 n=normalize(N);
@@ -210,6 +212,9 @@ export function mat(color, map = 'white', s = 1, mode = 0, polish = 0.16, repeat
     },
     vertexShader,
     fragmentShader,
+    // Only the painted signs and marks have holes. A shader that can discard
+    // makes the video card paint what is hidden behind other things.
+    defines: typeof map === 'string' ? {} : { CUTOUT: 1 },
   })
   material.userData.surface = typeof map === 'string' ? map : 'decal'
   mats.set(id, material)
@@ -283,6 +288,7 @@ export function batch(g) {
   })
   g.clear()
   for (const [m, list] of buckets) mesh(g, mergeGeometries(list), m)
+  g.userData.batched = true
   return g
 }
 export function render(shadow = true) {
@@ -299,10 +305,17 @@ export function render(shadow = true) {
   renderer.clear()
   renderer.render(world, camera)
   renderer.render(sceneFX, camera)
-  renderer.clearDepth()
-  renderer.render(hero, view)
 }
 export function cast(g) {
+  // Shadows have no materials. One plain copy of a batched piece, which only
+  // the sun sees, saves drawing it again for each material.
+  if (g.userData.batched && g.children.length > 1) {
+    const solids = g.children.map((o) =>
+      new T.BufferGeometry().setAttribute('position', o.geometry.attributes.position),
+    )
+    mesh(g, mergeGeometries(solids), depth).layers.set(1)
+    return g
+  }
   g.traverse((o) => o.layers.enable(1))
   return g
 }

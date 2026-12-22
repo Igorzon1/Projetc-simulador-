@@ -1,5 +1,6 @@
 import { patrolStep, gaitAnkle } from './patrol.js'
 import { balance, range } from './balance.js'
+import { temper, foresee, buckling, stagger, balanceStep } from './stagger.js'
 import {
   T,
   mat,
@@ -16,6 +17,7 @@ import {
   half,
   cast,
   batch,
+  mix,
 } from './engine.js'
 const fabric = (c, s = 1.92) => mat(c, 'cloth', s, 4, 0.025)
 const hide = (c, p = 0.05) => mat(c, 'grain', 1.46, 4, p)
@@ -163,7 +165,7 @@ export function headwear(id) {
     d: id === 0 ? 0.39 : 0.25,
   }
 }
-function human(index, id) {
+export function human(index, id) {
   const choice = model[id],
     top = fabric(choice.top),
     trim = fabric(choice.trim),
@@ -427,6 +429,9 @@ export function resetActor(a, human) {
     dirZ: -1,
     turn: 0,
     collapse: null,
+    sway: null,
+    tension: null,
+    temper: temper(),
     landing: 0,
     stepFoot: 1,
     intensity: 0,
@@ -442,12 +447,16 @@ export function resetActor(a, human) {
     p.prevAnchor = null
   }
 }
-export function takeDamage(a, o, damage) {
+export function takeDamage(a, o, damage, fatal = false) {
   const i = o.rigIndex
+  if (fatal) {
+    a.hp = 0
+    return
+  }
   const scale = i === 0 ? 1.65 : i < 4 ? 1 : (i - 4) % 6 < 3 ? 0.8 : 0.65
   a.hp = Math.max(0, a.hp - Math.max(1, Math.round(damage * scale)))
 }
-export function wound(a, o, hit, direction, damage, factor, load) {
+export function wound(a, o, hit, direction, damage, factor, load, shot, fatal) {
   const i = o.rigIndex,
     limb = i >= 4,
     leg = limb && (i - 4) % 6 < 3,
@@ -458,7 +467,7 @@ export function wound(a, o, hit, direction, damage, factor, load) {
   const side = limb ? (i < 10 ? -1 : 1) : a.contact.x >= 0 ? 1 : -1
   // Signed moment about the actor's up axis, also for rear and oblique hits.
   a.turn = clamp((offset.z * r.x - offset.x * r.z) * 4.6, -1, 1)
-  takeDamage(a, o, damage)
+  takeDamage(a, o, damage, fatal)
   // Keep the actor's current local rotations and support points. A second hit
   // can then start mid-step without straightening the limbs in one frame.
   for (const bone of a.parts) {
@@ -501,15 +510,26 @@ export function wound(a, o, hit, direction, damage, factor, load) {
     .add(a.destination)
     .clampLength(0, radius)
     .sub(a.destination)
+  const buckle = falling && (leg || (a.leg && i !== 0 && a.legLoad >= 0.7))
+  // Everything but a leg is decided by where the line of fire crossed.
+  if (!buckle && !leg) {
+    const plan = foresee(a, o, shot, direction, factor, falling)
+    if (!falling || plan.hold) stagger(a, plan, direction, factor)
+    else a.sway = null
+    if (falling)
+      a.collapse = {
+        duration: plan.hold ? Infinity : 0.085 * response.delay,
+        knee: 0,
+        side: plan.side,
+        plan,
+      }
+    return
+  }
+  a.sway = null
   if (falling) {
     // Brief last attempt to steady the trunk. A damaged leg yields first.
-    const buckle = leg || (a.leg && i !== 0)
-    const duration = buckle
-      ? a.foot
-        ? 0.392 * response.delay
-        : 0.395 + 0.034 * (response.delay - 1)
-      : (i === 0 ? 0.117 : 0.198) * response.delay
-    a.collapse = { duration, knee: buckle ? a.leg : 0, side }
+    const duration = a.foot ? 0.392 * response.delay : 0.395 + 0.034 * (response.delay - 1)
+    a.collapse = { duration, knee: a.leg, side, plan: buckling(a) }
   }
 }
 const reactions = {
@@ -521,6 +541,7 @@ const reactions = {
   leg: 'Perna ferida',
 }
 export function actorState(a) {
+  if (a.sway?.lethal) return 'Cambaleando'
   if (a.hp === 0) return 'Sem vida'
   if (a.fallen) return !a.ground && (a.collapse || a.parts[1].g.position.y > 0.6) ? 'Caindo' : 'No chão'
   if (a.leg && ((a.since < 2.7 && a.kind === 'leg') || (a.patrol?.walk > 0.25 && !a.patrol.recovering)))
@@ -578,9 +599,10 @@ function protectiveReach(a, s, shoulder, elbow, pivot, palm, upper, lower, weigh
     weight,
     goal,
     pole.applyQuaternion(p[1].orientation),
+    true,
   )
 }
-function reachPoint(shoulder, elbow, pivot, palm, upper, lower, weight, goal, pole) {
+function reachPoint(shoulder, elbow, pivot, palm, upper, lower, weight, goal, pole, raised = false) {
   const upperRest = elbow.clone().sub(pivot),
     lowerRest = palm.clone().sub(elbow)
   const u = upperRest.length(),
@@ -593,8 +615,20 @@ function reachPoint(shoulder, elbow, pivot, palm, upper, lower, weight, goal, po
   const bend = Math.sqrt(Math.max(0, u * u - along * along))
   const arm = aim.clone().multiplyScalar(along).addScaledVector(pole, bend)
   const forearm = aim.multiplyScalar(distance).sub(arm)
-  upper.slerp(new T.Quaternion().setFromUnitVectors(upperRest.normalize(), arm.normalize()), weight)
-  lower.slerp(new T.Quaternion().setFromUnitVectors(lowerRest.normalize(), forearm.normalize()), weight)
+  const swing = new T.Quaternion().setFromUnitVectors(upperRest.normalize(), arm.normalize())
+  const turn = new T.Quaternion().setFromUnitVectors(lowerRest.normalize(), forearm.normalize())
+  if (raised) {
+    // Halfway to the head the forearm is a half turn from where it hangs and
+    // the shortest path flips over. Blend the bend of the elbow instead.
+    const bent = upper.clone().invert().multiply(lower)
+    turn.setFromUnitVectors(lowerRest.applyQuaternion(swing), forearm).multiply(swing)
+    bent.slerp(swing.clone().invert().multiply(turn), weight)
+    upper.slerp(swing, weight)
+    lower.copy(upper).multiply(bent)
+    return
+  }
+  upper.slerp(swing, weight)
+  lower.slerp(turn, weight)
 }
 export function animateActor(a, dt) {
   a.time += dt
@@ -603,7 +637,12 @@ export function animateActor(a, dt) {
   const p = a.parts,
     age = a.since,
     k = a.id
-  const fall = a.collapse
+  // On their feet the balance decides. `fall` is the short handover to the
+  // solver of a body that is already going down.
+  balanceStep(a, dt)
+  const sway = a.sway,
+    awake = sway?.lethal ? sway.left * sway.guard : 1
+  const fall = sway ? null : a.collapse
   const patrol = a.patrol
   if (patrol && !fall) patrolStep(a, dt)
   const walk = patrol && !fall && !patrol.recovering
@@ -618,13 +657,15 @@ export function animateActor(a, dt) {
   // Keep the recoil through handover. Recovering the torso too early
   // would reverse its angular momentum just as the joints go dynamic.
   const recoil = fall && !kneeSide
-  const hit = (recoil ? smooth(phase / 0.92) : pulse(age, 0.083, 0.32)) * a.intensity,
+  // Out cold there is no last effort: no reaching arms, no bending knees.
+  const effort = recoil && !fall.plan.brace ? 0.15 : 1
+  const hit = sway ? 0 : (recoil ? smooth(phase / 0.92) : pulse(age, 0.083, 0.32)) * a.intensity,
     settle = smooth((age - 0.07) / 0.27)
-  const pain = pulse(age, 0.32, 0.95) * a.intensity * (recoil ? 0.22 : 1)
+  const pain = pulse(age, 0.32, 0.95) * a.intensity * (recoil ? 0.22 * effort : sway ? 0.45 * awake : 1)
   const alarm = pulse(a.alert - a.alertDelay, 0.19, 0.74 * a.startle) * a.startle
   const shield = patrol && a.weapon.loose && patrol.danger ? 0.5 * patrol.walk + 0.24 * duck : 0
   const cover = Math.max(shield, alarm * (patrol ? 0.58 : 1)) * (1 - 0.55 * Number(a.hp <= 29))
-  if (a.hp <= 29 && !fall) a.criticalAge += dt
+  if (a.hp <= 29 && !fall && !sway?.lethal) a.criticalAge += dt
   const critical = smooth((a.criticalAge - 0.06) / 0.59) * (1 - duck)
   const transition = 1 - smooth(age / (fall && !kneeSide ? 0.083 : 0.102))
   function blend(i, q) {
@@ -637,15 +678,16 @@ export function animateActor(a, dt) {
     p[i].anchor = pos
     return pos
   }
-  const sway = Math.sin(2.23 * a.time + a.phase)
+  const breeze = Math.sin(2.23 * a.time + a.phase)
   const slip = smooth(age / ((kneeSide ? 0.49 : 0.62) * (response?.step || 1)))
-  const swayStep = pulse(age, 0.42, 1.3) * lateral * 0.038 * Math.abs(a.dirZ)
+  const swayStep = sway ? 0 : pulse(age, 0.42, 1.3) * lateral * 0.038 * Math.abs(a.dirZ)
   const stagger = a.stride.lengthSq() > 0.0001
   // Two uneven strides, with a short weight-bearing phase on the
   // injured side. Feet only move when lifted and stop at the travel limit.
   const limp = 0.57 * smooth((age - 0.59) / 0.88) + 0.43 * smooth((age - 1.51) / 0.94)
   const limpBend = stagger ? pulse(age - 0.59, 0.36, 0.49) + 0.84 * pulse(age - 1.53, 0.38, 0.56) : 0
-  a.travel.lerpVectors(a.begin, a.destination, slip).addScaledVector(a.stride, limp)
+  if (sway) a.travel.set(sway.at.x, 0, sway.at.z)
+  else a.travel.lerpVectors(a.begin, a.destination, slip).addScaledVector(a.stride, limp)
   const withdrawal = a.foot ? pulse(age, 0.145, kneeSide ? 0.255 : 0.39) : 0
   const injured = a.kind === 'leg' ? a.leg : 0
   const brace = injured * pulse(age, 0.18, 0.49) * (1 - release)
@@ -655,7 +697,7 @@ export function animateActor(a, dt) {
     (patrol?.weaving || 0) -
     a.leg * (0.058 + 0.052 * limpBend) * (1 - sink) -
     0.074 * brace +
-    0.012 * sway +
+    0.012 * breeze +
     hit * a.dirX * 0.072 +
     swayStep +
     lateral * (sink * 0.113 + (recoil ? release * 0.048 : 0))
@@ -674,27 +716,28 @@ export function animateActor(a, dt) {
     0.14 * Math.abs(brace) +
     0.06 * pain +
     (0.108 + 0.023 * k) * cover +
-    (recoil ? (0.035 + response.fold * 0.22) * release : 0) +
+    (recoil ? (0.035 + response.fold * 0.22) * release * effort : 0) +
     0.236 * critical +
-    0.004 * sway
+    0.004 * breeze
   // An actor hit in a crouch must not first stand up to buckle.
   // With a boot below the hip, the knee stop needs 34 cm of reach
   // in the sagittal plane. Blend out the extra walking bob in a squat
   // before it can drive a planted sole through the floor.
+  const lowered = sway ? Math.max(drop, sway.low + 0.4 * drop) : drop
   const compression =
-    walk && drop > 0.338 ? 0.338 + 0.039 * Math.tanh((drop - 0.338) / 0.039) : Math.min(0.468, drop)
+    walk && drop > 0.338 ? 0.338 + 0.039 * Math.tanh((drop - 0.338) / 0.039) : Math.min(0.468, lowered)
   const pelvis = anchor(
     3,
     v(shift, 0.921 - compression - Math.max(0, 0.423 - compression) * sink, depth),
   )
   const head = a.kind === 'head'
   const belly = a.kind === 'belly'
-  const tuck = !fall ? settle * (1 - 0.43 * cover) : 0
+  const tuck = !fall ? settle * (1 - 0.43 * cover) * awake : 0
   const bend =
     (belly ? 0.245 : a.kind === 'leg' ? 0.13 : head ? 0.076 : 0) * tuck +
     0.039 +
     0.105 * limpBend +
-    0.015 * sway +
+    0.015 * breeze +
     0.12 * loss +
     0.24 * critical +
     0.23 * pain +
@@ -702,12 +745,14 @@ export function animateActor(a, dt) {
     0.605 * duck * (1 - 0.62 * sink) +
     (patrol?.walk || 0) * 0.09 +
     (fall ? response.fold * (kneeSide ? sink : 0.6 * release) : 0) +
-    (a.foot ? 0.16 * withdrawal + 0.087 * sink : 0)
+    (a.foot ? 0.16 * withdrawal + 0.087 * sink : 0) +
+    (sway?.trunk.x || 0)
   const twist =
     hit * a.turn * 0.51 +
     (response ? response.turn * (fall ? release : 0.52 * pulse(age, 0.39, 0.92)) : 0) +
     pain * a.lean * 0.14 +
-    0.032 * sway +
+    (sway?.trunk.y || 0) +
+    0.032 * breeze +
     (patrol ? -0.15 + patrol.weaving * 2.9 : 0) +
     [0, -0.135, 0.11][k] +
     cover * [0.27, -0.35, 0.33][k]
@@ -717,7 +762,8 @@ export function animateActor(a, dt) {
     -0.16 * a.lean * pain +
     (0.093 + 0.126 * limpBend) * a.leg -
     0.24 * hit * a.dirX -
-    lateral * (sink * 0.26 + (recoil ? release * 0.17 : 0))
+    lateral * (sink * 0.26 + (recoil ? release * 0.17 : 0)) +
+    (sway?.trunk.z || 0)
   const waist = blend(2, quat(bend * 0.36 + flinch * 0.19, twist * 0.25, lean * 0.34))
   const chest = blend(1, quat(bend + flinch, twist, lean))
   const origin = a.origin,
@@ -771,12 +817,14 @@ export function animateActor(a, dt) {
           duck * 0.32 +
           0.24 * cover +
           flinch * 1.35 +
+          (sway?.head.x || 0) +
           (head ? 0.43 * hit * a.dirZ + 0.151 * tuck : 0),
         twist * 0.56 +
           0.08 * Math.sin(a.time * 1.46 + k) +
           (patrol?.glance || 0) +
+          (sway?.head.y || 0) +
           (head ? a.lean * (0.34 * hit - 0.13 * tuck) : 0),
-        lean * 1.31 + (head ? -0.22 * hit * a.dirX - 0.17 * a.lean * tuck : 0),
+        lean * 1.31 + (sway?.head.z || 0) + (head ? -0.22 * hit * a.dirX - 0.17 * a.lean * tuck : 0),
       ),
     ),
   )
@@ -788,7 +836,7 @@ export function animateActor(a, dt) {
   const grip = v(-0.116, -0.132, 0.256)
   const gunPose = new T.Quaternion()
   if (carrying) {
-    const sweep = patrol.weaving * 2 + 0.045 * sway
+    const sweep = patrol.weaving * 2 + 0.045 * breeze
     const dip = 0.32 + (a.id === 1 ? 0.14 : 0) + cover * 0.18 + oneHand * 0.61 - patrol.peek * 0.19
     gunPose
       .copy(chest)
@@ -856,6 +904,10 @@ export function animateActor(a, dt) {
       sock.y += withdrawal * (kneeSide ? 0.066 : 0.039)
       sock.x += withdrawal * (0.038 * a.dirX + s * 0.017)
     }
+    if (sway) {
+      const f = sway.feet[s]
+      sock.set(f.x, ankle.y + f.y, f.z)
+    }
     if (walk) {
       sock.copy(gaitAnkle(a, s))
       sock.z += duck * s * 0.111
@@ -898,14 +950,19 @@ export function animateActor(a, dt) {
       a.kind === 'leg'
         ? smooth((gesture - 0.42) / 0.43)
         : smooth((gesture - 0.078) / (head ? 0.27 : 0.35))
-    const guard = protecting && !fall ? reachTime * (1 - 0.7 * cover) : 0
+    const guard = protecting && !fall ? reachTime * (1 - 0.7 * cover) * awake : 0
     const hurt = a.arm === s ? 1 : 0
     // The arm farther from the impact follows a little later.
-    const reach = fall ? smooth((phase - (s === fall.side ? 0.12 : 0.27)) / 0.83) * response.reach : 0
+    const reach = fall
+      ? smooth((phase - (s === fall.side ? 0.12 : 0.27)) / 0.83) * response.reach * effort
+      : 0
     const spread =
       limpBend * 0.24 +
       Math.abs(brace) * (s === injured ? 0.46 : 0.83) * (response?.reach ?? 1) +
       cover * 0.24 +
+      (sway
+        ? sway.flail * mix(0.95, 0.55, clamp(0.5 + 2.5 * s * sway.speed.x, 0, 1)) + 0.5 * s * sway.arm.x
+        : 0) +
       reach * (s === (kneeSide || a.lean) ? (recoil ? 0.78 : 0.46) : 0.93) +
       pulse(gesture - 0.071, 0.16, 0.41) * 0.23 * (response?.reach ?? 1)
     const upper = chest
@@ -913,14 +970,20 @@ export function animateActor(a, dt) {
       .multiply(
         quat(
           0.08 +
-            0.059 * sway * s +
-            0.22 * hit -
+            0.059 * breeze * s +
+            (sway?.arm.z || 0) -
+            (sway ? 0.4 * sway.flail : 0) +
+            0.22 * hit * effort -
             0.93 * cover -
             0.21 * hurt -
             reach * (kneeSide === s ? 0.83 : recoil ? 0.89 : 0.46) +
             2.3 * swayStep * s,
           -s * 0.39 * cover,
-          s * (0.014 + 0.07 * loss + spread + 0.58 * hit * (a.kind === 'arm' && hurt ? 1.65 : 0.39)),
+          s *
+            (0.014 +
+              0.07 * loss +
+              spread +
+              0.58 * hit * effort * (a.kind === 'arm' && hurt ? 1.65 : 0.39)),
         ),
       )
     const lower = upper
@@ -933,7 +996,7 @@ export function animateActor(a, dt) {
             0.33 * hurt -
             0.47 * critical * (1 - release) -
             (1.66 + (s === 1 ? 0.13 : 0)) * cover -
-            0.35 * hit,
+            0.35 * hit * effort,
         ),
       )
     const shoulder = pivot.clone().sub(home[1]).applyQuaternion(chest).add(thorax)
@@ -976,4 +1039,5 @@ export function animateActor(a, dt) {
       prop.g.quaternion.slerp(prop.previous.rotation, transition)
     }
   }
+  if (sway?.done) a.sway = null
 }

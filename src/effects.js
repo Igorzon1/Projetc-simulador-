@@ -3,7 +3,6 @@ import {
   v,
   PI,
   sceneFX,
-  hero,
   paint,
   halo,
   gradient,
@@ -68,9 +67,9 @@ function smoke(pos, size, amount) {
   }
 }
 const caseMat = mat(0xe6af52, 'steel', 1.42, 0, 0.67)
-export function eject(pos, origin) {
+export function eject(pos, origin, yaw = 0) {
   const obj = cyl(sceneFX, caseMat, pos.x, pos.y, pos.z, 0.006, 0.024, 0.006, 9)
-  let velocity = v(1.67 + rnd(), 1.29 + rnd(), 1.06 + rnd() * 0.44)
+  let velocity = v(1.67 + rnd(), 1.29 + rnd(), 1.06 + rnd() * 0.44).applyAxisAngle(v(0, 1, 0), yaw)
   let hasBounced = false
   add(obj, 3.6, (t, dt, g) => {
     obj.position.addScaledVector(velocity, dt)
