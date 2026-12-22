@@ -15,7 +15,7 @@ const { outputFiles } = buildSync({
   bundle: true,
   format: 'cjs',
   write: false,
-  define: { IMAGES: '{}' },
+  define: require('./assets.cjs'),
 })
 const mod = {}
 new Function('module', 'require', outputFiles[0].text)(mod, require)

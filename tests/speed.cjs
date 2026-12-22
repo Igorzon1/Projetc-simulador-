@@ -23,7 +23,7 @@ const source = buildSync({
   bundle: true,
   format: 'cjs',
   write: false,
-  define: { IMAGES: '{}' },
+  define: require('./assets.cjs'),
 })
 const code = new Function('module', 'require', source.outputFiles[0].text)
 // A whole new warehouse, always the same.

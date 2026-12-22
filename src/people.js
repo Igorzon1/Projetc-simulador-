@@ -648,9 +648,9 @@ export function prepareWardrobe(target) {
   target.parts.forEach((o, i) => {
     o.rigIndex = i
     o.restQuaternion = o.g.quaternion.clone()
-    o.uniform = target.bare ? new T.Group() : human(i, target.id, target.colors)
+    o.uniform ??= target.bare ? new T.Group() : human(i, target.id)
     o.dummy = new T.Group()
-    if (!target.bare) o.dummy.add(...o.g.children.slice())
+    if (o.g.children.length) o.dummy.add(...o.g.children.slice())
     o.g.add(o.dummy)
   })
 }
