@@ -1,5 +1,6 @@
+import { portrait } from './portrait.js'
 import { longGun } from './longGun.js'
-import { human } from './people.js'
+import { human, hand } from './people.js'
 import {
   T,
   hero,
@@ -27,16 +28,15 @@ import {
 const fabric = (c, p = 0.12) => mat(c, 'cloth', 1.95, 4, p)
 const leather = (c, p = 0.12) => mat(c, 'grain', 1.41, 4, p)
 const metal = (c, p = 0.55) => mat(c, 'steel', 1.18, 4, p)
-const shirt = fabric(0x447379),
+const shirt = mat(0x33585a, 'serge', 1.56, 4, 0.06),
   trim = fabric(0x294c50),
   stitch = fabric(0xa9a586),
   cap = fabric(0xe1ceb0),
   capshade = fabric(0x94836c),
-  skin = leather(0xb8744d, 0.09),
+  skin = leather(0x995d42, 0.055),
   skin2 = leather(0x955739, 0.06),
-  hair = leather(0x251d19, 0.02),
-  locks = leather(0x3d3025, 0.04),
-  vest = fabric(0x202527),
+  hair = mat(0x251d19, 'cloth', 1.86, 4, 0.055, 3, 1),
+  vest = mat(0x1e2428, 'serge', 1.56, 4, 0.05),
   web = fabric(0x383c3b),
   strap = fabric(0x484942),
   plastic = leather(0x14191a, 0.17),
@@ -63,7 +63,7 @@ export const barrelTip = group(gun, 0, 0.073, -0.199),
   shellOrigin = group(gun, 0.015, 0.079, -0.076)
 let flame, glow, clip
 function sew(g, m, points, width = 0.001) {
-  return line(g, m, points, width, 24, false, 5)
+  return line(g, m, points, width, Math.max(12, points.length), false, 5)
 }
 // The neck stays rooted in the collar and bends along its length. Only the
 // top follows the head, which nods from just below the ears. Points are in
@@ -76,13 +76,14 @@ function supple(m) {
   m.position.copy(REST)
   soft.push({ m, at: position.array.slice(), n: normal.array.slice() })
 }
-function bendNeck(turn) {
+function bendNeck(turn, tuck = 0) {
   const neck = new T.Quaternion().slerp(turn, 0.42)
   const shift = NOD.clone()
     .sub(ROOT)
     .applyQuaternion(neck)
     .add(ROOT)
     .sub(NOD.clone().applyQuaternion(turn))
+  shift.y -= tuck
   head.quaternion.copy(turn)
   head.position.copy(REST).add(shift)
   const a = v(),
@@ -103,68 +104,22 @@ function bendNeck(turn) {
 }
 function hat() {
   // Neck, short hair, fitted cotton cap with stitched panels
-  let h = head
+  // Keep the neck pivot and the top of the cap aligned to the rig.
+  const h = group(head, 0, 0.038, -0.006)
+  h.scale.set(0.96, 0.88, 0.96)
   supple(
     loft(body, skin, [
       [-0.24, 0.097, 0.09, 0.028],
       [-0.215, 0.093, 0.087, 0.024],
       [-0.19, 0.089, 0.085, 0.019],
-      [-0.16, 0.085, 0.082, 0.014],
-      [-0.13, 0.081, 0.077, 0.021],
-      [-0.103, 0.078, 0.074, 0.029],
-      [-0.08, 0.079, 0.072, 0.02],
-      [-0.054, 0.08, 0.07, 0.012],
+      [-0.16, 0.073, 0.072, 0.014],
+      [-0.13, 0.069, 0.068, 0.018],
+      [-0.103, 0.069, 0.069, 0.018],
+      [-0.08, 0.071, 0.07, 0.018],
+      [-0.044, 0.073, 0.074, 0.012],
     ]),
   )
-  loft(
-    h,
-    skin,
-    [
-      [-0.147, 0.001, 0.002, -0.071],
-      [-0.145, 0.044, 0.041, -0.076],
-      [-0.117, 0.072, 0.072, -0.036],
-      [-0.079, 0.085, 0.086, -0.023],
-      [-0.04, 0.092, 0.106, -0.013],
-      [0.016, 0.092, 0.103, -0.002],
-      [0.068, 0.079, 0.091, 0],
-      [0.105, 0.06, 0.07],
-      [0.122, 0.001, 0.001],
-    ],
-    40,
-    0.82,
-  )
-  loft(
-    h,
-    hair,
-    [
-      [-0.13, 0.071, 0.032, 0.061],
-      [-0.108, 0.084, 0.061, 0.047],
-      [-0.082, 0.092, 0.081, 0.032],
-      [-0.024, 0.097, 0.101, 0.012],
-      [0.042, 0.095, 0.099],
-    ],
-    52,
-    1,
-    ([x, y, z], a, i) => [x, y + (i < 3 ? 0.005 * Math.sin(a * 24) : 0), z],
-  )
-  for (let i = 0; i < 115; i++) {
-    let a = rand() * 2.86 - 1.43
-    let x = Math.sin(a) * 0.086,
-      z = 0.024 + Math.cos(a) * 0.076,
-      y = -0.056 - rand() * 0.054
-    let lock = sphere(
-      h,
-      i % 6 == 1 ? locks : hair,
-      x,
-      y,
-      z,
-      0.008 + rand() * 0.006,
-      0.032 + rand() * 0.012,
-      0.014,
-      9,
-    )
-    lock.rotation.set(0.085 + rand() * 0.3, 0, Math.sin(a) * 0.29 + rand() * 0.27 - 0.12)
-  }
+  portrait(h, 3, hair)
   let rings = [
     [-0.027, 0.108, 0.122],
     [-0.023, 0.112, 0.125],
@@ -215,7 +170,7 @@ function hat() {
       Array.from({ length: 24 }, (_, i) => hatpoint([-0.02 + j, 0.112, 0.1265], (PI * 2 * i) / 23, 1)),
       0.0008,
     )
-  let aperture = sphere(h, hair, 0, -0.017, 0.121, 0.049, 0.034, 0.009)
+  sphere(h, hair, 0, -0.017, 0.121, 0.049, 0.034, 0.009)
   box(h, capshade, 0, -0.024, 0.13, 0.102, 0.017, 0.007, 0.002)
   box(h, cap, 0.003, -0.024, 0.134, 0.084, 0.012, 0.004, 0.001)
   box(h, metal(0x625846), 0.024, -0.024, 0.138, 0.014, 0.016, 0.004, 0.0015)
@@ -234,11 +189,9 @@ function hat() {
     bevelSegments: 3,
   })
   let a = bill.attributes.position
-  for (let i = 0; i < a.count; i++)
-    a.setZ(i, a.getZ(i) + 2.6 * a.getX(i) ** 2 - 0.1 * a.getY(i) + 0.016)
+  for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) + 2.6 * a.getX(i) ** 2 - 0.1 * a.getY(i) + 0.016)
   bill.computeVertexNormals()
-  mesh(h, bill, cap, 0, -0.004, 0).rotation.x = half
-  face(h)
+  mesh(h, bill, cap, 0, 0.021, 0).rotation.x = half
   // Ear defenders, yokes, coiled lead
   for (let s of [-1, 1]) {
     const e = group(h, s * 0.103, -0.047, 0.01)
@@ -298,8 +251,8 @@ function hat() {
     body,
     plastic,
     [
-      [0.113, -0.086, 0.035],
-      [0.118, -0.136, 0.088],
+      [0.108, -0.047, 0.033],
+      [0.115, -0.11, 0.082],
       [0.091, -0.173, 0.126],
       [0.04, -0.19, 0.143],
       [0.012, -0.24, 0.187],
@@ -309,42 +262,6 @@ function hat() {
   )
   supple(cord)
   batch(head)
-}
-// The old framing never showed the front of the head.
-function face(h) {
-  loft(
-    h,
-    skin,
-    [
-      [-0.078, 0.013, 0.012, -0.108],
-      [-0.068, 0.019, 0.019, -0.111],
-      [-0.052, 0.013, 0.017, -0.108],
-      [-0.016, 0.01, 0.01, -0.1],
-    ],
-    16,
-  )
-  loft(
-    h,
-    hair,
-    [
-      [-0.161, 0.012, 0.012, -0.075],
-      [-0.147, 0.053, 0.055, -0.069],
-      [-0.117, 0.077, 0.083, -0.036],
-      [-0.093, 0.087, 0.09, -0.023],
-      [-0.066, 0.09, 0.084, -0.015],
-    ],
-    32,
-    0.84,
-    ([x, y, z], a, i) => [x, y + (i === 4 ? -Math.cos(a) * 0.017 : 0), z],
-  )
-  sphere(h, skin2, 0, -0.105, -0.119, 0.026, 0.005, 0.006)
-  for (const s of [-1, 1]) {
-    sphere(h, hair, s * 0.022, -0.089, -0.113, 0.028, 0.009, 0.01).rotation.z = -s * 0.22
-    const lens = box(h, plastic, s * 0.039, -0.04, -0.109, 0.071, 0.037, 0.012, 0.006)
-    lens.rotation.y = -s * 0.27
-    box(h, dark, s * 0.081, -0.034, -0.056, 0.006, 0.008, 0.098)
-  }
-  box(h, dark, 0, -0.033, -0.117, 0.024, 0.007, 0.007)
 }
 function torso() {
   const b = group(body)
@@ -364,7 +281,7 @@ function torso() {
     48,
     0.88,
   )
-  let collar = cyl(b, trim, 0, -0.214, 0.007, 0.094, 0.041, 0.109, 40)
+  let collar = cyl(b, trim, 0, -0.222, 0.007, 0.093, 0.032, 0.106, 32)
   collar.rotation.x = -0.167
   loft(
     b,
@@ -384,8 +301,7 @@ function torso() {
   box(b, vest, 0, -0.496, 0.255, 0.329, 0.377, 0.047, 0.021)
   for (let i = 0; i < 6; i++) {
     box(b, web, 0, -0.403 - i * 0.046, 0.281, 0.303, 0.028, 0.007, 0.003)
-    for (let j = -3; j <= 3; j++)
-      box(b, vest, 0.041 * j, -0.403 - i * 0.046, 0.285, 0.005, 0.027, 0.003)
+    for (let j = -3; j <= 3; j++) box(b, vest, 0.041 * j, -0.403 - i * 0.046, 0.285, 0.005, 0.027, 0.003)
   }
   for (let s of [-1, 1]) {
     let loop = [
@@ -402,7 +318,9 @@ function torso() {
         j === 4 || j === -4 ? vest : web,
         loop.map(([x, y, z]) => [x + 0.008 * j, y, z]),
         0.012,
-        24,
+        14,
+        false,
+        5,
       )
     let clasp = box(b, plastic, s * 0.134, -0.294, 0.186, 0.101, 0.091, 0.026, 0.006)
     clasp.rotation.x = -0.66
@@ -428,7 +346,6 @@ function torso() {
   lean.elements[14] = 0.14 * 0.26
   b.children.forEach((m) => {
     m.geometry.applyMatrix4(lean)
-    m.geometry.computeVertexNormals()
   })
 }
 function limb(parent, start, end, sections, m, folds) {
@@ -441,7 +358,7 @@ function limb(parent, start, end, sections, m, folds) {
     g,
     m,
     sections.map(([t, r, z = r]) => [l * t, r, z]),
-    48,
+    folds ? 32 : 24,
     1,
     ([x, y, z], a, i) => {
       let k = folds
@@ -488,7 +405,7 @@ function makeArms() {
         [0.25, 0.09],
         [0.31, 0.092],
         [0.4, 0.083],
-        [0.45, 0.087],
+        [0.45, 0.085],
         [0.49, 0.085],
         [0.52, 0.081],
         [0.543, 0.081],
@@ -500,20 +417,20 @@ function makeArms() {
       true,
     )
     const L = shoulder.distanceTo(elbow)
-    cyl(sleeve, trim, 0, L * 0.54, 0, 0.084, 0.012, 0.083, 48)
-    cyl(sleeve, shirt, 0, L * 0.535, 0, 0.085, 0.006, 0.084, 48)
+    cyl(sleeve, trim, 0, L * 0.54, 0, 0.088, 0.013, 0.087, 32)
+    cyl(sleeve, shirt, 0, L * 0.535, 0, 0.089, 0.006, 0.088, 32)
     const up = limb(
       upper,
       shoulder,
       elbow,
       [
         [0.42, 0.073],
-        [0.56, 0.076],
-        [0.65, 0.077],
-        [0.74, 0.071],
-        [0.87, 0.057],
-        [0.96, 0.053],
-        [1, 0.046],
+        [0.56, 0.07],
+        [0.65, 0.072],
+        [0.74, 0.066],
+        [0.87, 0.056],
+        [0.96, 0.049],
+        [1, 0.045],
         [1.1, 0.034],
         [1.16, 0.001],
       ],
@@ -528,9 +445,9 @@ function makeArms() {
         [-0.13, 0.001],
         [-0.102, 0.028],
         [-0.03, 0.048],
-        [0.09, 0.059],
-        [0.23, 0.061],
-        [0.39, 0.055],
+        [0.09, 0.052],
+        [0.23, 0.056],
+        [0.39, 0.052],
         [0.64, 0.045],
         [0.83, 0.037],
         [0.97, 0.036],
@@ -563,11 +480,9 @@ function makeArms() {
     if (s < 0) {
       // Seen while the pistol is lowered. The grip has its own left hand.
       freeHand = group(fore, 0, -FORE, 0)
-      sphere(freeHand, glove, 0, -0.045, 0, 0.026, 0.052, 0.044)
-      for (let i = 0; i < 4; i++)
-        sphere(freeHand, glove, 0.006, -0.1, 0.029 - i * 0.019, 0.013, 0.043, 0.011, 10).rotation.z =
-          0.2
-      sphere(freeHand, glove, 0.013, -0.052, -0.044, 0.014, 0.041, 0.014, 10).rotation.x = 0.42
+      const palm = group(freeHand, 0, -0.075, 0)
+      palm.rotation.y = PI
+      hand(palm, glove, 1)
       box(freeHand, web, -0.024, -0.052, 0, 0.008, 0.052, 0.062, 0.003)
       batch(freeHand)
     } else batch(fore)
@@ -949,6 +864,7 @@ export function pose({
           -0.07 * raised,
         ),
       ),
+    0.018 * duck * (1 - raised),
   )
   spine.updateMatrixWorld()
   const socket = (s) => hero.worldToLocal(body.localToWorld(v(s * 0.204, -0.295 + 0.003 * breath, 0)))

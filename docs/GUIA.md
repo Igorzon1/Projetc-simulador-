@@ -45,8 +45,8 @@ Nos modos NPCs e Armados, o jogo mede por onde a linha do tiro passou no corpo e
 | Ponto | Tendência |
 | --- | --- |
 | Meio da testa | Apaga na hora e cai para trás. Mais alto, tomba rígido. Perto dos olhos, desce mole. |
-| Lado da cabeça | A cabeça vira e o personagem cambaleia para o lado atingido. |
-| Têmpora, com tiro vindo do lado | Cambaleia no sentido do tiro. |
+| Tiro de frente fora do centro da cabeça | A cabeça vira e o personagem pode cambalear para o lado atingido. |
+| Tiro de perfil pelo centro da cabeça | A cabeça e os ombros acompanham o impacto e a queda começa sem passos de compensação. |
 | Raspão na cabeça | Atordoa. A maioria recupera o equilíbrio. |
 | Nuca | Cai para a frente sem proteger o rosto. |
 | Meio do peito | Trava e perde a força aos poucos. Pode ajoelhar e ir para a frente ou tombar para trás. |
@@ -55,12 +55,12 @@ Nos modos NPCs e Armados, o jogo mede por onde a linha do tiro passou no corpo e
 | Barriga | Dobra o corpo para a frente e os joelhos cedem. |
 | Quadril ou coxa | A perna daquele lado falha e o corpo cai para o mesmo lado. |
 
-Um tiro que atravessa a cabeça tira toda a vida. Peito, barriga e quadril só mostram a queda completa quando a vida acaba. Antes disso, o personagem recua, dobra o corpo ou dá um passo e volta a se equilibrar. Com pouca vida, às vezes ele cai ainda vivo.
+Um acerto direto na cabeça tira toda a vida. O jogo distingue o raspão pelo comprimento do trecho que passa dentro do contorno da cabeça. Na escopeta, os projéteis de uma mesma descarga podem somar dano. Peito, barriga e quadril só mostram a queda completa quando a vida acaba. Antes disso, o personagem recua, dobra o corpo ou dá um passo e volta a se equilibrar. Com pouca vida, às vezes ele cai ainda vivo.
 
 Um roteiro rápido em **0,5×**:
 
-1. Acerte o meio da testa, pressione **T** e acerte o lado da cabeça. Compare o tempo que o personagem fica em pé.
-2. Repita o lado da cabeça cinco vezes, sempre com **T** entre os tiros. Conte os passos.
+1. De frente, compare o meio da testa com um acerto fora do centro. Pressione **T** entre as tentativas e conte os passos.
+2. Vá até a lateral do NPC e use a pistola. Compare um disparo pelo centro da cabeça com outro que só encoste na borda. Observe a vida e o início da queda.
 3. Dê três tiros de pistola no meio do peito. Depois repita no ombro e na barriga.
 4. Atire de novo enquanto o personagem cambaleia. O empurrão se soma à reação.
 
@@ -101,7 +101,7 @@ Os acertos nas duas pernas e de armas diferentes se acumulam. A perda de apoio e
 
 Na visão sobre o ombro, um raio parte da altura do ombro, na linha da câmera, para definir o ponto de mira. Um projétil sai da posição visual do cano. Na câmera livre, ele parte da linha de visão. A cada intervalo de 1/120 de segundo, o simulador integra a gravidade e testa o segmento percorrido contra os objetos. A distância e o tempo de voo são estimativas do jogo. A escopeta simula vários projéteis, cada um com trajetória própria.
 
-Cada personagem tem 16 segmentos. No modo NPC, os passos e os gestos de proteção são animados a partir das articulações. A posição do quadril e dos pés determina os ângulos das pernas. O personagem pode cambalear, mancar ou proteger um membro. Ao perder o apoio ou esgotar os pontos de vida, o NPC tenta manter o equilíbrio por uma fração de segundo. Essa fase vai de menos de um décimo de segundo, em um tiro no meio da testa, a cerca de dois segundos, em um tiro no lado da cabeça. A física de corpos rígidos então assume a pose, a velocidade e a rotação de cada segmento. A direção da queda depende dos apoios, do movimento anterior, dos impulsos e das colisões. No modo manequim, isso acontece já no primeiro impacto. Os barris e as caixas de papelão também se movem.
+Cada personagem tem 16 segmentos. No modo NPC, os passos e os gestos de proteção são animados a partir das articulações. A posição do quadril e dos pés determina os ângulos das pernas. O personagem pode cambalear, mancar ou proteger um membro. Ao perder o apoio ou esgotar os pontos de vida, o NPC tenta manter o equilíbrio por uma fração de segundo. Essa fase vai de menos de um décimo de segundo, em um tiro no meio da testa, a cerca de dois segundos, em um tiro frontal fora do centro da cabeça. A física de corpos rígidos então assume a pose, a velocidade e a rotação de cada segmento. A direção da queda depende dos apoios, do movimento anterior, dos impulsos e das colisões. No modo manequim, isso acontece já no primeiro impacto. Os barris e as caixas de papelão também se movem.
 
 ## Verificação da queda
 

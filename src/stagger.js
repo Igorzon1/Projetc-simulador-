@@ -6,6 +6,7 @@
 import { v, clamp, mix } from './engine.js'
 import { range } from './balance.js'
 import { here } from './place.js'
+import { headSpan } from './headVolume.js'
 
 // Height of the hips. With gravity it sets how fast a body tips over.
 const HIPS = 0.92
@@ -35,12 +36,15 @@ export function read(o, hit, direction) {
   const x = pass.x / (o.w * 0.5),
     y = pass.y / (o.h * 0.5),
     z = pass.z / (o.d * 0.5)
-  return { at, way, x, y, z, edge: Math.hypot(x, y, z) }
+  const volume = o.rigIndex === 0 && o.uniform?.headVolume
+  return { at, way, x, y, z, edge: Math.hypot(x, y, z), span: volume ? headSpan(volume, at, way) : null }
 }
-// A shot through the head ends the fight. A graze only takes health.
-export const GRAZE = 0.8
+// The head has a shaped volume. Other segments and the invisible player
+// stand-in keep the original centre-distance test.
+const HEAD_CONTACT = 0.08
+export const direct = (shot) => shot.span == null ? shot.edge < 0.8 : shot.span >= HEAD_CONTACT
 export const decisive = (o, shot, gun, central) =>
-  o.rigIndex === 0 && shot.edge < GRAZE && (gun.pellets === 1 || central)
+  o.rigIndex === 0 && direct(shot) && (gun.pellets === 1 || central)
 
 const every = (n) => ({ neck: n, trunk: n, armL: n, armR: n, legL: n, legR: n })
 export function foresee(a, o, shot, direction, factor, lethal) {
@@ -53,7 +57,8 @@ export function foresee(a, o, shot, direction, factor, lethal) {
   const side = Math.sign(lateral) || a.temper.lead
   // Hit from the side it goes along with the shot, otherwise toward the wound.
   const toward = across > 0.5 ? Math.sign(r.x) : side
-  const off = clamp(Math.abs(shot.x) * (1 - across) + across, 0, 1.1)
+  // The direction of entry and the distance from the centre are independent.
+  const off = clamp(Math.hypot(shot.x, shot.z), 0, 1.1)
   // Signed twist about the spine: a shot on one side carries it backwards.
   const lever = clamp((shot.at.z * r.x - shot.at.x * r.z) / (o.w * 0.5), -1, 1)
   const wobble = () => range(0.86, 1.16)
@@ -122,7 +127,7 @@ export function foresee(a, o, shot, direction, factor, lethal) {
       return p
     }
     // Off centre the head whips round and the legs keep going for a while.
-    p.hold = mix(0.5, 1.9, q) * mix(0.62, 1.4, grit) * wobble()
+    p.hold = mix(mix(0.5, 1.9, q), 0.2, across * across) * mix(0.62, 1.4, grit) * wobble()
     p.kick = mix(0.34, 0.17, q)
     p.shove = toward * range(0.12, 0.34)
     p.drift = flat(toward * mix(0.55, 1.05, stiff), r.z * range(-0.25, 0.4))
@@ -146,7 +151,13 @@ export function foresee(a, o, shot, direction, factor, lethal) {
     p.hold = lethal ? mix(mix(0.85, 1.8, grit), mix(0.5, 1.25, grit), q) * wobble() : mix(0.62, 0.8, q)
     // Feet are apart sideways, so it takes more to move the character there.
     p.kick = lethal ? mix(0.24, 0.32, q) : 0.37 + 0.48 * across
-    p.trunk = { x: r.z * mix(1.9, 1.1, q), y: twist * mix(1.6, 5.4, q), z: -r.x * 1.5 - out * q * 0.7 }
+    // On a frontal hit the wounded shoulder can drop. From the side
+    // that same bias would pull the torso back towards the entry point.
+    // The arm can be turned across the body while aiming, so its local
+    // angle can't tell us which side of the chest the shot came from.
+    const lateralHit = arm ? 0 : across
+    const lean = out * q * (1 - lateralHit)
+    p.trunk = { x: r.z * mix(1.9, 1.1, q), y: twist * mix(1.6, 5.4, q), z: -r.x * 1.5 - lean * 0.7 }
     p.head = { x: -r.z * 2.4, y: -twist * 2.6 * q, z: 0 }
     p.turned = twist * q * range(0.12, 0.3)
     // Locked in place, it goes down over whatever gives first. Knees that fold
@@ -155,7 +166,7 @@ export function foresee(a, o, shot, direction, factor, lethal) {
     p.kneel = lethal ? fold : 0
     if (lethal) p.kick *= 1 - 0.7 * fold
     p.drift = flat(
-      out * 0.42 * q + r.x * 0.25 + stance * mix(0.3, 0.12, q),
+      lean * 0.42 + r.x * mix(0.25, 0.65, lateralHit) + stance * mix(0.3, 0.12, q),
       mix(r.z * 0.22 + 0.75 * fold, r.z * 0.22, q),
     )
     p.depth = mix(0.2, 0.26, q)

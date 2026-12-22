@@ -14,9 +14,13 @@ O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. No **At
 
 | Modo do Treino | Experimente |
 | --- | --- |
-| **NPCs** | Em 0,5×, observe como os ombros e os braços reagem ao último acerto no tórax, antes de as pernas cederem. Use **T** e compare um acerto central na cabeça com um lateral. |
+| **NPCs** | Em 0,5×, observe como os braços e o tórax reagem antes de as pernas cederem. Vá até a lateral de um NPC e compare um acerto pelo centro da cabeça com um raspão no contorno. Use **T** entre as tentativas. |
 | **Manequins** | Observe a resposta das articulações já no primeiro impacto. |
 | **Armados** | Dispare no piso. Os NPCs interrompem a patrulha, buscam abrigo e espiam por cima das barreiras. |
+
+### Ver os personagens de perto
+
+Em **Treino → NPCs**, pressione **Espaço** e aproxime a câmera livre. Gire em torno dos personagens para ver os rostos de perfil, as mãos, as costuras e as dobras das roupas. Os quatro rostos usam uma única textura. No computador, outra opção é girar a câmera em torno do jogador com a arma abaixada.
 
 ## Continuar com outra IA
 

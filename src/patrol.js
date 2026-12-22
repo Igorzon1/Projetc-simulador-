@@ -59,6 +59,8 @@ export function startPatrol(a) {
     station: stations[a.id],
     next: Math.random() < 0.5 ? 0 : 1,
     speed: range(0.66, 0.93),
+    runSpeed: 0,
+    rush: 0,
     waiting: 0,
     danger: 0,
     delay: 0,
@@ -93,7 +95,7 @@ export function incoming(a, source) {
     p.delay = range(0.11, 0.36)
     p.peekAfter = range(0.82, 1.74)
     p.hold = range(3.3, 5.3)
-    p.rush = range(1.51, 2.04)
+    p.runSpeed = range(1.51, 2.04)
   }
   p.danger = p.hold
   p.hide.set(x + clamp(angle * 0.79, -0.31, 0.31), 0, z - (a.id === 1 ? 0.8 : 1.01))
@@ -171,6 +173,7 @@ export function patrolStep(a, dt) {
     p.weaving *= Math.exp(-dt * 9)
     p.bob *= Math.exp(-dt * 9)
     p.walk *= Math.exp(-dt * 8)
+    p.rush *= Math.exp(-dt * 8)
     return
   }
   if (p.recovering) resume(a, p)
@@ -199,9 +202,12 @@ export function patrolStep(a, dt) {
   if (!atCover) p.peek = 0
   const crouch = !underFire ? 0 : atCover ? 1 - 0.84 * p.peek : 0.29 + 0.36 * ease((0.82 - dist) / 0.66)
   p.duck = mix(p.duck, crouch, 1 - Math.exp(-dt * 10))
-  const top = (underFire ? p.rush : p.speed) * (a.leg ? 0.46 : a.hp <= 29 ? 0.66 : 1)
+  const top = (underFire ? p.runSpeed : p.speed) * (a.leg ? 0.46 : a.hp <= 29 ? 0.66 : 1)
   const desired = delta.normalize().multiplyScalar(Math.min(top, dist * 4.9))
   p.velocity.lerp(desired, 1 - Math.exp(-10 * dt))
+  // The pose follows actual running speed, not the future speed set by an alert.
+  const run = underFire ? clamp((p.velocity.length() - 1) / 1.1, 0, 1) : 0
+  p.rush = mix(p.rush, run, 1 - Math.exp(-7 * dt))
   a.origin.addScaledVector(p.velocity, dt)
   const facing = atCover ? clamp(p.threat, -0.86, 0.86) : -Math.atan2(a.origin.x, 5 - a.origin.z)
   const turn = Math.atan2(p.velocity.x, Math.max(0.25, p.velocity.z))
