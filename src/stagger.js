@@ -60,6 +60,8 @@ export function foresee(a, o, shot, direction, factor, lethal) {
   const p = {
     side,
     lethal,
+    // Recoil above the waist is independent of the legs giving way.
+    upperKick: lethal && i < 2 ? (i === 0 ? 2.5 : 4.8) * mix(0.84, 1.12, stiff) : 0,
     hold: 0,
     depth: 0.25,
     kick: 0.3,
@@ -281,6 +283,17 @@ function push(s, p, r, factor) {
   s.speed.z += r.z * p.kick * scale
   strike(s.trunk, p.trunk, scale)
   strike(s.head, p.head, scale)
+  if (p.upperKick) {
+    // Start the chest turning before the hips catch up. Leave the hands
+    // trailing the shoulders. A burst shares the same bounded springs.
+    const kick = p.upperKick * scale
+    const u = s.trunk.u
+    u.x = clamp(u.x + r.z * kick, -9, 9)
+    u.z = clamp(u.z - r.x * kick, -7, 7)
+    const lag = s.armSpeed
+    lag.z = clamp(lag.z + r.z * kick * 0.56, -3.8, 3.8)
+    lag.x = clamp(lag.x + (0.32 * p.side + 0.22 * p.roll - r.x) * kick, -4, 4)
+  }
 }
 // Another shot during the reaction adds to it instead of restarting it.
 export function jolt(a, p, direction, factor, leg) {

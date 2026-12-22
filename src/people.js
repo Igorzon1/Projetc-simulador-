@@ -688,7 +688,7 @@ export function animateActor(a, dt) {
   // Keep the recoil through handover. Recovering the torso too early
   // would reverse its angular momentum just as the joints go dynamic.
   const recoil = fall && !kneeSide
-  // Out cold there is no last effort: no reaching arms, no bending knees.
+  // With no brace the knees give way and only momentum carries the arms.
   const effort = recoil && !fall.plan.brace ? 0.15 : 1
   const hit = sway ? 0 : (recoil ? smooth(phase / 0.92) : pulse(age, 0.083, 0.32)) * a.intensity,
     settle = smooth((age - 0.07) / 0.27)
@@ -789,8 +789,11 @@ export function animateActor(a, dt) {
     (patrol ? -0.15 + patrol.weaving * 2.9 : 0) +
     [0, -0.135, 0.11][k] +
     cover * [0.27, -0.35, 0.33][k]
+  // A central head hit bypasses the balance springs. Keep the upper
+  // spine moving with the hit until the joints take over.
+  const upperHit = head && recoil ? 0.31 : 0.14
   const flinch =
-    hit * (a.foot ? 0 : a.kind === 'chest' ? (recoil ? 0.56 : 0.39) : belly ? -0.21 : 0.14) * a.dirZ
+    hit * (a.foot ? 0 : a.kind === 'chest' ? (recoil ? 0.56 : 0.39) : belly ? -0.21 : upperHit) * a.dirZ
   const lean =
     -0.16 * a.lean * pain +
     (0.093 + 0.126 * limpBend) * a.leg -
@@ -863,6 +866,8 @@ export function animateActor(a, dt) {
       ),
     ),
   )
+  // A free arm can swing away from the ribs as the shoulder turns.
+  const swing = sway?.upperKick ? Math.max(0, sway.arm.z * a.dirZ) * response.reach : 0
   // Both hand targets come from a single rigid prop in chest space.
   // Keep a wounded character's free hand available to protect the wound.
   const carrying = patrol && !a.weapon.loose
@@ -1015,9 +1020,12 @@ export function animateActor(a, dt) {
     const hurt = a.arm === s ? 1 : 0
     // The arm farther from the impact follows a little later.
     const reach = fall
-      ? smooth((phase - (s === fall.side ? 0.12 : 0.27)) / 0.83) * response.reach * effort
+      ? smooth((phase - (s === fall.side ? 0.12 : 0.27)) / 0.83) *
+        response.reach *
+        (recoil && head ? (s === fall.side ? 0.48 : 0.28) * a.intensity : effort)
       : 0
     const spread =
+      swing * (s === sway?.side ? 0.93 : 0.48) +
       limpBend * 0.24 +
       Math.abs(brace) * (s === injured ? 0.46 : 0.83) * (response?.reach ?? 1) +
       cover * 0.24 +

@@ -83,6 +83,8 @@ function play(i, x, y, way = FRONT, weapon = 0, hp = 100, rounds = ROUNDS) {
     shoot(a, i, x, y, way, weapon)
     const run = { hp: a.hp, state: actorState(a), steps: 0, up: 0, ground: 0, jump: 0, slide: 0 }
     let before = a.parts.map((p) => p.g.position.clone())
+    const initial = before
+    const axis = v(...way).normalize().applyQuaternion(a.rot)
     for (let n = 1; n < 480; n++) {
       const planted =
         a.sway && [6, 12].filter((k) => a.sway.feet[k < 9 ? -1 : 1].y === 0 && !a.sway.step)
@@ -94,6 +96,13 @@ function play(i, x, y, way = FRONT, weapon = 0, hp = 100, rounds = ROUNDS) {
         for (const k of planted) run.slide = Math.max(run.slide, now[k].distanceTo(before[k]))
       before = now
       if (a.sway) run.steps = a.sway.taken + Number(!!a.sway.step)
+      if (n === 12) {
+        // At 100 ms measure recoil apart from a step or a vertical drop.
+        const along = (k) => now[k].clone().sub(initial[k]).dot(axis)
+        run.recoil = along(1) - along(3)
+        run.head = along(0)
+        run.opening = now[9].distanceTo(now[15]) - initial[9].distanceTo(initial[15])
+      }
       if (n === 26) {
         const facing = v(0, 0, 1).applyQuaternion(a.parts[1].orientation || a.parts[1].g.quaternion)
         run.turn = Math.atan2(facing.x, facing.z)
@@ -138,6 +147,7 @@ const forehead = () => play(0, 0, 0.07)
 const sections = {
   head() {
     const front = forehead()
+    assert(middle(front, 'head') > 0.1, 'a cabeça deve acompanhar o acerto antes da queda')
     assert(front.every((r) => r.hp === 0 && r.steps === 0 && r.up < 0.2))
     assert(count(front, (r) => r.at.z < -0.25 && r.face > 0) >= most, 'testa deve cair para trás')
     const nape = play(0, 0, 0, BACK)
@@ -168,6 +178,8 @@ const sections = {
   },
   chest() {
     const chest = play(1, 0.01, 0.02, FRONT, 0, 30, 18)
+    assert(middle(chest, 'recoil') > 0.032, 'o tórax deve recuar antes do quadril')
+    assert(middle(chest, 'opening') > 0.12, 'os braços devem se afastar durante o recuo')
     assert(middle(chest, 'up') > middle(forehead(), 'up') + 0.4, 'peito deve perder a força aos poucos')
     assert(
       chest.some((r) => r.at.z > 0.1) && chest.some((r) => r.at.z < -0.1),

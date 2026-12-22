@@ -13,6 +13,7 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 | Observação | Comportamento a preservar |
 | --- | --- |
 | O NPC sempre levava a mão à barriga | A mão protege a área atingida. No braço, o outro braço tenta ajudar. |
+| O último acerto parecia não ter impacto | Nos primeiros 100 ms, observe o recuo do tórax em relação ao quadril e a abertura dos braços. Em `stagger.js`, `upperKick` atua nas molas de rotação já existentes. Quando o acerto central na cabeça dispensa o cambaleio, `animateActor` conduz a reação até a passagem para a física. |
 | O acerto no pé parecia uma queda sentada | O calcanhar recua, o peso passa ao outro apoio e o joelho pode ceder. |
 | Toda tentativa terminava do mesmo jeito | Quatro estratégias de equilíbrio com variação contínua. A física decide a posição final. |
 | Cada tiro parecia sempre igual | O ponto e o ângulo do tiro geram empurrão, giro e perda de força. Os passos e a queda são consequência. Não há sorteio de animação. |
