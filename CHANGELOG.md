@@ -4,6 +4,13 @@ O código importado para este repositório começa na versão 6. As entradas ant
 
 ## v7 (em desenvolvimento) · Câmera livre e quedas pelo ponto do tiro
 
+### Personagens e roupas
+
+- O jogador e os três NPCs ganharam rostos originais com nariz, olhos, boca e mandíbula modelados numa superfície contínua. Uma imagem compartilhada dá cor à pele, aos olhos e à barba. As expressões são fixas.
+- As roupas têm costuras e dobras. Os dedos acompanham a curvatura da palma, a manga se ajusta ao ombro e as botas têm sola e peito do pé modelados. O colete acompanha o tronco e as alças chegam às costas.
+- A soma das malhas dos três NPCs com acessórios caiu de 77.044 para 46.084 triângulos. A do jogador com o equipamento completo passou de 98.792 para 76.300. O HTML offline passou de 2,48 para 2,65 MB, com as duas novas texturas incluídas.
+- A física das articulações, os projéteis e o dano continuam iguais. O teste de acerto usa a malha visível, por isso um disparo de raspão pode acompanhar o novo contorno.
+
 ### Movimento no início da queda
 
 - Quando um acerto no tórax esgota a vida, os ombros recuam na direção do impacto antes de o quadril ceder. Os braços acompanham o giro em ritmos diferentes.

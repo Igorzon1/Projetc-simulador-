@@ -47,6 +47,7 @@ O número de versão do jogo é o registrado no histórico de versões. O campo 
 | `src/physics.js` | Mundo Cannon, colisores, juntas, acertos, transferência de movimento, repouso e reinício |
 | `src/solver.js` | Cálculo das juntas e dos contatos. Mesmo resultado do cannon-es, número a número, com menos trabalho repetido |
 | `src/people.js`, `src/balance.js` | Corpo com 16 segmentos, gestos, apoio dos pés e escolha da resposta |
+| `src/portrait.js`, `assets/faces.jpg` | Perfis de cabeça, cabelo, orelhas e mapeamento dos quatro rostos. A malha é montada durante o carregamento. |
 | `src/stagger.js` | Leitura do ponto do tiro, efeito de cada ponto e equilíbrio com passos enquanto o NPC está em pé |
 | `src/muscle.js` | Força muscular das juntas durante a queda e repouso do corpo sem vida |
 | `src/ground.js` | Captura da posição de queda, respiração e tentativas de apoio do ferido |
@@ -69,6 +70,12 @@ A câmera orbita um ponto acima do ombro direito (`orbit`). Quando há um obstá
 ### Ataque
 
 `deploy` liga os inimigos e `stepSquad` avança chegada, tiros e corpos. Cada inimigo tem um modo (`enter`, `run`, `cover`, `peek`, `fire`, `open`, `hunt`, `flee`) em `patrol.brain`, que substitui a patrulha do Treino. Só dois se expõem ao mesmo tempo (`rules.tokens`). Eles miram onde viram o jogador pela última vez, erram mais quando ele corre e procuram outro ângulo quando ele some por mais de 3,5 s. A queda do jogador usa um corpo físico invisível (`dropPlayer`), com as mesmas respostas dos NPCs, e `fold` em `src/player.js` copia a pose para o personagem visível.
+
+### Malhas e texturas dos personagens
+
+`assets/faces.jpg` é uma textura original gerada por IA para o projeto. Reúne os três NPCs e o jogador em quatro quadrantes de uma imagem de 768 × 768. Os valores de `profile` e `panel` em `src/portrait.js` usam as coordenadas da arte original de 1.254 × 1.254. A conversão para UV preserva essas proporções ao reduzir a imagem. A expressão é fixa. A textura de sarja `assets/serge.jpg` foi gerada por procedimento, com dobras e costuras em tons de cinza, para reutilização nas roupas de cores diferentes. Os vídeos de referência não fornecem imagens ao jogo.
+
+Preserve os encaixes dos 16 segmentos ao ajustar roupas e proporções. O jogador reutiliza a mão relaxada e as pernas de `src/people.js`. O teste `wardrobe.cjs` soma as malhas da camada principal com chapéus nos NPCs e todo o equipamento do jogador, incluindo armas inativas. Exclui as cópias de sombra. A medição serve para comparar modelos e não estima quadros por segundo.
 
 ### Desempenho durante a luta
 
@@ -94,6 +101,7 @@ Use Node.js 20 ou superior e npm. O servidor de desenvolvimento usa Python 3. Na
 | Comando | O que verifica |
 | --- | --- |
 | `npm test` | Recria o HTML e roda os testes abaixo |
+| `node tests/wardrobe.cjs` | Posições, normais e UVs válidas, quantidade de malhas e triângulos dos personagens |
 | `node tests/joints.cjs` | Joelhos, limites de rotação, chapéu, direção e passagem para a queda |
 | `node tests/reactions.cjs` | Regiões, armas, variedade, repouso, feridos, patrulha, barreiras, desarmamento e botas ao agachar |
 | `node tests/falls.cjs` | Tendência de queda por ponto do tiro, tempo em pé, passos, tiros seguidos e reinício |

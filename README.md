@@ -18,6 +18,10 @@ O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. No **At
 | **Manequins** | Observe a resposta das articulações já no primeiro impacto. |
 | **Armados** | Dispare no piso. Os NPCs interrompem a patrulha, buscam abrigo e espiam por cima das barreiras. |
 
+### Ver os personagens de perto
+
+Em **Treino → NPCs**, pressione **Espaço** e aproxime a câmera livre. Gire em torno dos personagens para ver os rostos de perfil, as mãos, as costuras e as dobras das roupas. Os quatro rostos usam uma única textura. No computador, outra opção é girar a câmera em torno do jogador com a arma abaixada.
+
 ## Continuar com outra IA
 
 Em uma ferramenta que consiga ler o repositório, cole o pedido abaixo e complete a última linha.
