@@ -62,6 +62,7 @@ export const ready = Promise.all(
       }),
   ),
 )
+maps.gunmetal = maps.steel
 const shadowSize = 1536
 function depthMap() {
   const map = new T.WebGLRenderTarget(shadowSize, shadowSize)
@@ -111,10 +112,18 @@ const vertexShader = `
 varying vec3 P,N;
 varying vec2 U;
 uniform vec2 reps;
+#include <skinning_pars_vertex>
 void main(){
- vec4 p=modelMatrix*vec4(position,1.);
+ vec3 at=position,up=normal;
+#ifdef USE_SKINNING
+ mat4 bones=skinWeight.x*getBoneMatrix(skinIndex.x)+skinWeight.y*getBoneMatrix(skinIndex.y)
+  +skinWeight.z*getBoneMatrix(skinIndex.z)+skinWeight.w*getBoneMatrix(skinIndex.w);
+ at=(bones*vec4(at,1.)).xyz;
+ up=mat3(bones)*up;
+#endif
+ vec4 p=modelMatrix*vec4(at,1.);
  P=p.xyz;
- N=normalize((vec4(normalMatrix*normal,0.)*viewMatrix).xyz);
+ N=normalize((vec4(normalMatrix*up,0.)*viewMatrix).xyz);
  U=uv*reps;
  gl_Position=projectionMatrix*viewMatrix*p;
 }
@@ -191,10 +200,20 @@ void main(){
 #ifdef CUTOUT
  if(al.a<.23)discard;
 #endif
+#ifdef CLEAN
+ // The steel of the scenery without its rust, for what someone looks after.
+ al.rgb=vec3(.97,1.,1.03)*mix(.45,dot(al.rgb,vec3(.3,.4,.3)),.4);
+#endif
  vec3 eye=normalize(cameraPosition-P);
  float dist=distance(cameraPosition,P);
  vec3 n=normalize(N);
+#ifdef DYED
+ // Only the cloth takes the dye: skin is redder, gloves and boots are darker.
+ float cloth=smoothstep(.19,.27,al.g)*smoothstep(1.3,1.16,al.r/max(al.g,.01));
+ vec3 color=al.rgb*mix(vec3(1.),tint,cloth)*strength;
+#else
  vec3 color=al.rgb*tint*strength;
+#endif
  float spec=polish;
  vec3 ice=vec3(.70,.90,1.);
  vec3 amber=vec3(1.,.53,.23);
@@ -326,7 +345,7 @@ export function mat(color, map = 'white', s = 1, mode = 0, polish = 0.16, repeat
     fragmentShader,
     // Only the painted signs and marks have holes. A shader that can discard
     // makes the video card paint what is hidden behind other things.
-    defines: typeof map === 'string' ? {} : { CUTOUT: 1 },
+    defines: map === 'gunmetal' ? { CLEAN: 1 } : typeof map === 'string' ? {} : { CUTOUT: 1 },
   })
   material.userData.surface = typeof map === 'string' ? map : 'decal'
   mats.set(id, material)
@@ -389,7 +408,7 @@ export function loft(g, m, rings, n = 32, power = 1, wave = null) {
 // A shot only looks at the pieces of a large mesh that lie on its way. The
 // parts were merged in order, so neighbouring triangles are close together.
 const PIECE = 64 * 3
-function sliced(o) {
+export function sliced(o) {
   const geo = o.geometry,
     at = geo.attributes.position
   if (at.count < PIECE * 3) return
@@ -537,6 +556,21 @@ export function render(shadow = true) {
   renderer.render(world, camera)
   renderer.render(sceneFX, camera)
 }
+// The bench of the arsenal. Its light doesn't change with the place: no
+// shadows, and the sun behind whoever is looking.
+const NOWHERE = new T.Matrix4().makeScale(0, 0, 0).setPosition(9, 9, 0),
+  BENCH_SUN = v(-0.32, 0.72, -0.72).normalize()
+export function renderBench(scene, eye) {
+  const { sm, sunDir, outside, burst } = uniforms,
+    before = [sm.value, sunDir.value, outside.value]
+  sm.value = NOWHERE
+  sunDir.value = BENCH_SUN
+  outside.value = burst.value = 0
+  renderer.setClearColor(0x15191c)
+  renderer.clear()
+  renderer.render(scene, eye)
+  ;[sm.value, sunDir.value, outside.value] = before
+}
 // Scenery that never moves: its place in the world is worked out only once.
 export function fix(g) {
   g.updateWorldMatrix(true, true)
@@ -574,6 +608,12 @@ export function warm(objects) {
   renderer.setViewport(0, 0, 2, 2)
   renderer.render(scene, eye)
   renderer.setViewport(area)
+  // The shadow of what bends has a program of its own, made for this target.
+  // The next picture draws over it.
+  scene.overrideMaterial = depth
+  renderer.setRenderTarget(shadowMap)
+  renderer.render(scene, eye)
+  renderer.setRenderTarget(null)
   for (const [o, visible, culled] of seen) {
     o.visible = visible
     o.frustumCulled = culled

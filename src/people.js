@@ -1,6 +1,6 @@
 import { portrait } from './portrait.js'
 import { patrolStep, gaitAnkle } from './patrol.js'
-import { balance, range } from './balance.js'
+import { balance, givesWay, range } from './balance.js'
 import { temper, foresee, buckling, stagger, balanceStep } from './stagger.js'
 import {
   T,
@@ -648,9 +648,9 @@ export function prepareWardrobe(target) {
   target.parts.forEach((o, i) => {
     o.rigIndex = i
     o.restQuaternion = o.g.quaternion.clone()
-    o.uniform = target.bare ? new T.Group() : human(i, target.id, target.colors)
+    o.uniform ??= target.bare ? new T.Group() : human(i, target.id)
     o.dummy = new T.Group()
-    if (!target.bare) o.dummy.add(...o.g.children.slice())
+    if (o.g.children.length) o.dummy.add(...o.g.children.slice())
     o.g.add(o.dummy)
   })
 }
@@ -680,7 +680,16 @@ export function resetActor(a, human) {
     leg: 0,
     foot: 0,
     ground: null,
+    // Where the last wound is and which limbs have one.
+    sore: null,
+    hurt: {},
+    // The pistol in the hand of someone down, see lastStand.js. `threat` is
+    // where the danger is and `mercy` the moment they gave up.
+    hold: null,
+    threat: null,
+    mercy: null,
     floorTime: 0,
+    leant: 0,
     arm: 0,
     legLoad: 0,
     quiet: 0,
@@ -759,9 +768,10 @@ export function wound(a, o, hit, direction, damage, factor, load, shot, fatal) {
   a.intensity = clamp(0.46 * factor + damage / 64, 0.44, 1.46)
   const falling = !a.hp || a.legLoad >= 1
   const response = (a.reaction = balance(a, leg, leg ? side : a.leg || side, factor, falling))
-  a.stepFoot = leg ? side : Math.sign(response.side) || -a.stepFoot
   a.dirX = r.x
   a.dirZ = r.z
+  const gives = falling && leg ? givesWay(a, response, side, a.sore.spot) : null
+  a.stepFoot = leg ? side : Math.sign(response.side) || -a.stepFoot
   const radius = a.id === 0 ? 1.3 : 0.81
   a.begin.copy(a.travel)
   const stride = v(r.x + 0.16 * response.side * Math.abs(r.z), 0, r.z).clampLength(0, 1.15)
@@ -793,8 +803,23 @@ export function wound(a, o, hit, direction, damage, factor, load, shot, fatal) {
   a.sway = null
   if (falling) {
     // Brief last attempt to steady the trunk. A damaged leg yields first.
-    const duration = a.foot ? 0.392 * response.delay : 0.395 + 0.034 * (response.delay - 1)
-    a.collapse = { duration, knee: a.leg, side, plan: buckling(a) }
+    const hold =
+      (a.foot ? 0.392 * response.delay : 0.395 + 0.034 * (response.delay - 1)) * (gives?.time || 1)
+    // Off the hurt foot, one or two hops on the other one come first.
+    const hops =
+      gives && a.sore.spot === 'foot' && a.hp && !a.patrol?.walk && !(a.hurt.legL && a.hurt.legR)
+        ? Math.round(range(-0.2, 1.1) + 1.4 * a.temper.grit)
+        : 0
+    const hopping = 0.3 * hops
+    a.collapse = {
+      duration: hold + hopping,
+      hops,
+      sit: gives?.sit || 0,
+      share: hopping / (hold + hopping),
+      knee: a.leg,
+      side,
+      plan: buckling(a, gives),
+    }
   }
 }
 const reactions = {
@@ -805,10 +830,24 @@ const reactions = {
   arm: 'Braço ferido',
   leg: 'Perna ferida',
 }
+const postures = { kneel: 'Ajoelhado', sit: 'Sentado' }
+function postureName(a, g) {
+  const { hold } = a
+  if (hold && !g.moving) {
+    if (hold.draw < 1) return 'Sacando a pistola'
+    if (a.patrol?.mode === 'fire' || a.patrol?.kick > 0.02) return 'Atirando'
+    if (hold.aim > 0.6) return 'Apontando'
+  }
+  if (a.mercy && !g.moving) return 'Desistiu'
+  if (g.moving) return g.posture === 'kneel' || g.posture === 'sit' ? 'Se erguendo' : 'Virando'
+  if (g.drag) return 'Se arrastando'
+  return postures[g.posture] || 'No chão'
+}
 export function actorState(a) {
   if (a.sway?.lethal) return 'Cambaleando'
   if (a.hp === 0) return 'Sem vida'
-  if (a.fallen) return !a.ground && (a.collapse || a.parts[1].g.position.y > 0.6) ? 'Caindo' : 'No chão'
+  if (a.fallen && a.ground) return postureName(a, a.ground)
+  if (a.fallen) return a.collapse || a.parts[1].g.position.y > 0.6 ? 'Caindo' : 'No chão'
   if (a.leg && ((a.since < 2.7 && a.kind === 'leg') || (a.patrol?.walk > 0.25 && !a.patrol.recovering)))
     return 'Mancando'
   if (a.patrol && !a.patrol.recovering && a.since > 1.2) {
@@ -821,19 +860,25 @@ export function actorState(a) {
 }
 // The hand that drew the pistol keeps it, whatever is wounded later.
 export const gripSide = (a) => a.weapon.side || -1
+// Everyone here is right-handed (-1). With that arm wounded the pistol goes to
+// the other hand, which is slower and shakes.
+export const offHand = (a) => a.weapon.small && gripSide(a) > 0
 // Brings the weapon from across the chest up to the shoulder, pointing at
 // `mark`. The hands follow it as usual.
 function shoulderWeapon(a, p, pose, grip, chest, thorax, home) {
   const w = smooth(p.aim),
     { small } = a.weapon,
-    side = gripSide(a)
+    side = gripSide(a),
+    shaky = offHand(a) ? 0.028 : 0
   const centre = v(0, 1.45, 0.01).sub(home[1]).applyQuaternion(chest).add(thorax)
   const way = p.mark.clone().sub(a.origin).applyQuaternion(a.inv).sub(centre)
   const aimed = new T.Quaternion().setFromEuler(
     new T.Euler(
-      Math.atan2(way.y, Math.hypot(way.x, way.z)) + (small ? 0.15 : 0.05) * p.kick,
-      Math.atan2(-way.x, -way.z),
-      0,
+      Math.atan2(way.y, Math.hypot(way.x, way.z)) +
+        (small ? 0.15 : 0.05) * p.kick * (shaky ? 1.7 : 1) +
+        shaky * (Math.sin(7.3 * a.time) + 0.6 * Math.sin(11.9 * a.time)),
+      Math.atan2(-way.x, -way.z) + shaky * (Math.sin(5.9 * a.time + 1) + 0.5 * Math.sin(13.1 * a.time)),
+      shaky * 6 * side,
       'YXZ',
     ),
   )
@@ -877,7 +922,13 @@ function protectiveReach(a, s, shoulder, elbow, pivot, palm, upper, lower, weigh
       pole.set(s * 0.23, -0.95, 0.92)
       break
     case 'leg':
-      goal = at(s < 0 ? 4 : 10, s * 0.049, 0.128, 0.107)
+      // As far down the leg as someone on their feet reaches.
+      goal = at(
+        s < 0 ? 4 : 10,
+        s * 0.049,
+        a.sore?.i % 6 === 4 ? clamp(a.sore.at.y, -0.06, 0.15) : -0.04,
+        a.sore?.at.z < -0.03 && a.sore.i % 6 === 4 ? -0.09 : 0.107,
+      )
       pole.set(s * 0.89, -0.47, -0.15)
       break
     default:
@@ -924,6 +975,8 @@ function reachPoint(shoulder, elbow, pivot, palm, upper, lower, weight, goal, po
   upper.slerp(swing, weight)
   lower.slerp(turn, weight)
 }
+// How far back each hop goes.
+const HOP = 0.13
 export function animateActor(a, dt) {
   a.time += dt
   a.since += dt
@@ -948,7 +1001,13 @@ export function animateActor(a, dt) {
   const lateral = response?.side || 0
   const drive = response?.forward ?? 1
   const kneeSide = fall?.knee || 0
-  const phase = fall ? clamp(age / fall.duration, 0, 1) : 0
+  const sit = fall?.sit || 0
+  // The hops come before the leg gives way.
+  const share = fall?.share || 0,
+    lapse = fall ? clamp(age / fall.duration, 0, 1) : 0
+  const phase = clamp((lapse - share) / (1 - share), 0, 1)
+  const hop = share ? Math.min(1, lapse / share) * fall.hops : 0
+  const bounce = share && lapse < share ? Math.sin(PI * (hop % 1)) : 0
   const sink = kneeSide ? smooth((phase - 0.08) * 0.84) : 0
   const release = fall ? smooth(phase) : 0
   // Keep the recoil through handover. Recovering the torso too early
@@ -1000,14 +1059,17 @@ export function animateActor(a, dt) {
     0.012 * breeze +
     hit * a.dirX * 0.072 +
     swayStep +
-    lateral * sink * 0.113 +
+    lateral * sink * 0.113 -
+    0.045 * a.leg * smooth(2 * hop) +
     recoilSide * 0.048
   const depth =
     a.travel.z -
     0.148 * duck -
     0.041 * pain +
-    (a.foot ? 0.057 * withdrawal + 0.078 * sink : a.dirZ * hit * 0.045) +
-    sink * (0.065 * drive + 0.018)
+    (a.foot ? 0.057 * withdrawal + 0.078 * sink * (1 - sit) : a.dirZ * hit * 0.045) +
+    sink * (0.065 * drive + 0.018) * (1 - sit) -
+    0.24 * sink * sit -
+    HOP * hop
   const drop =
     0.006 +
     (patrol?.bob || 0) +
@@ -1019,7 +1081,8 @@ export function animateActor(a, dt) {
     (0.108 + 0.023 * k) * cover +
     (recoil ? (0.035 + response.fold * 0.22) * release * effort : 0) +
     0.236 * critical +
-    0.004 * breeze
+    0.004 * breeze +
+    (hop ? 0.05 * smooth(3 * hop) - 0.05 * bounce : 0)
   // An actor hit in a crouch must not first stand up to buckle.
   // With a boot below the hip, the knee stop needs 34 cm of reach
   // in the sagittal plane. Blend out the extra walking bob in a squat
@@ -1211,17 +1274,26 @@ export function animateActor(a, dt) {
     // Leave the supporting foot forward, draw the other ankle back and
     // roll over the toe as the pelvis descends. IK keeps limb lengths fixed.
     const fold = kneeSide ? smooth((phase - 0.03) / 0.92) : 0
-    const planted = p[n + 2].prevAnchor
+    let planted = p[n + 2].prevAnchor
     if (kneeSide && planted) {
       const trailing = s === kneeSide
+      if (hop) {
+        // The hurt foot stays up. The other one takes the hops.
+        const up = trailing ? smooth(2.4 * hop) : 0
+        planted = trailing
+          ? planted.clone().lerp(v(a.travel.x + s * 0.15, 0.32, planted.z - 0.12 - HOP * hop), up)
+          : planted.clone().add(v(-s * -0.02 * hop, 0.055 * bounce, -HOP * hop))
+      }
       const stepPhase = trailing ? fold : smooth((phase - 0.29) / 0.66)
       sock
         .copy(planted)
         .lerp(
           v(
             a.destination.x + s * (0.2 + response.step * 0.025) + lateral * 0.061,
-            trailing ? 0.213 : 0.121,
-            a.destination.z + (trailing ? -0.3 : 0.171 + 0.085 * drive),
+            trailing ? mix(0.213, 0.121, sit) : 0.121,
+            a.destination.z +
+              (trailing ? mix(-0.3, 0.2, sit) : 0.171 + 0.085 * drive - 0.05 * sit) -
+              HOP * hop,
           ),
           stepPhase,
         )
@@ -1273,7 +1345,11 @@ export function animateActor(a, dt) {
       n + 2,
       ankle,
       B.applyQuaternion(sq).add(joint),
-      quat(0.16 * lift + (kneeSide === s ? 0.69 * fold : 0) + (a.foot === s ? 0.24 * withdrawal : 0)),
+      quat(
+        0.16 * lift +
+          (kneeSide === s ? 0.69 * fold * (1 - sit) : 0) +
+          (a.foot === s ? 0.24 * withdrawal : 0),
+      ),
     )
     // Raise the free arm to attempt balance, then bring it to the injured area.
     const pivot = v(s * 0.226, 1.436, 0),

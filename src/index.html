@@ -23,8 +23,10 @@
   <button class="action" id="openMenu" title="Menu (Esc)" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
  </nav>
 </header>
+<div id="scope" aria-hidden="true"><i></i><b></b><div id="breath"><span><kbd>Shift</kbd> prender a respiração</span><s></s></div></div>
 <div id="aim">
- <svg viewBox="0 0 40 40"><path d="M20 4v8m0 16v8M4 20h8m16 0h8"/><circle cx="20" cy="20" r="1.7"/></svg>
+ <svg id="ring"><circle cx="50%" cy="50%"/><circle cx="50%" cy="50%"/></svg>
+ <svg viewBox="0 0 40 40" id="cross"><path d="M20 4v8m0 16v8M4 20h8m16 0h8"/><circle cx="20" cy="20" r="1.7"/></svg>
  <svg viewBox="0 0 40 40" id="hit"><path d="m9 9 5 5m12 0 5-5M9 31l5-5m12 0 5 5"/></svg>
 </div>
 <div id="feedback" aria-live="polite"><div id="impact"></div><div id="distance"></div></div>
@@ -38,7 +40,7 @@
    <div class="pistol"><svg viewBox="0 0 108 65" fill-rule="evenodd"><path d="M99 6h5v3h2v13h-5v5H64l-2 10q-1 5-7 5H38l-5 15 2 4H6l1-4 9-24q2-4-3-6H4l1-4h5L8 9h4V6h7v3h80Zm-55 23-4 9h14q4 0 4-4l1-5H48q0 5 4 7-7 0-8-7Zm-25-17-3 9h2l3-9Zm5 0-3 9h2l3-9Zm5 0-3 9h2l3-9Zm5 0-3 9h2l3-9Z"/></svg></div>
    <div class="clip"><b id="count">12</b><span>/</span><svg viewBox="0 0 30 16"><path d="M15 8C4-8-3 12 7 14c6 1 10-13 16-12 9 1 4 22-8 6Z"/></svg></div>
   </div>
-  <div id="ammo"></div><div id="weaponTitle">PISTOLA <em>9 MM</em></div>
+  <div id="ammo"></div><div id="heat" title="Calor do cano"><i></i></div><div id="weaponTitle">PISTOLA <em>9 MM</em></div>
  </button>
  <div class="keys">
   <span><kbd>WASD</kbd>Mover</span>
@@ -74,6 +76,7 @@
    <button id="again" data-in="over">Tentar de novo</button>
    <button id="attack" data-in="title" aria-pressed="false">Ataque</button>
    <button id="training" data-in="title" aria-pressed="true">Treino</button>
+   <button id="arsenal">Arsenal</button>
    <button id="restart" data-in="pause">Reiniciar</button>
    <button id="menuSettings">Ajustes</button>
    <button id="help" title="Como jogar (H)">Como jogar</button>
@@ -96,6 +99,14 @@
   <button id="screen" aria-label="Tela cheia" title="Tela cheia (F)"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
  </div>
 </section>
+<section id="workshop" aria-label="Arsenal" hidden>
+ <div id="wsHead"><button id="wsBack" title="Voltar (Esc)"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg>Voltar</button><h2>Arsenal</h2></div>
+ <div id="wsGuns" role="group" aria-label="Arma"></div>
+ <div id="wsSlots" role="group" aria-label="Encaixe"></div>
+ <div id="wsView" aria-hidden="true"><p id="wsText"></p><small>Arraste para girar</small></div>
+ <div id="wsParts" role="group" aria-label="Peça"></div>
+ <div id="wsStats"><p id="wsCaption" aria-live="polite"></p><div id="wsBars"></div><div id="wsFacts"></div><button id="wsCarry"></button><button id="wsFactory">Peças de fábrica</button></div>
+</section>
 <dialog id="modal">
  <button id="close" title="Fechar" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
  <div class="micro"><div class="emblem"><i></i><i></i><i></i></div> IMPACTO</div>
@@ -114,19 +125,22 @@
  <label><input type="radio" name="quality" value="medium"><span>Média</span></label>
  <label><input type="radio" name="quality" value="low"><span>Baixa</span></label>
  </fieldset>
+ <label class="row toggle">Mira realista<input type="checkbox" id="realAim" checked></label>
  <label class="row toggle">Mostrar trajetória<input type="checkbox" id="trace" checked></label>
  <label class="row toggle">Sangue no Ataque<input type="checkbox" id="blood" checked></label>
  <label class="row toggle">Dados do impacto<input type="checkbox" id="data" checked></label>
- <p>O impulso é amplificado para destacar as reações. A força muda o movimento. Os pontos de vida seguem as regras do jogo. A gravidade afeta as quedas, os objetos e os projéteis. A qualidade automática reduz a nitidez aos poucos quando o jogo fica lento e volta ao normal na pausa.</p>
+ <p>O impulso é amplificado para destacar as reações. A força muda o movimento. Os pontos de vida seguem as regras do jogo. A gravidade afeta as quedas, os objetos e os projéteis. Sem a mira realista, o tiro vai sempre ao centro exato da mira. A qualidade automática reduz a nitidez aos poucos quando o jogo fica lento e volta ao normal na pausa.</p>
  <button class="plain" id="restore">Restaurar padrões</button>
  </section>
  <section id="guide">
  <h1>Como jogar</h1>
- <p>Em <b>NPCs</b>, cada personagem tem 100 pontos de vida. A região ferida muda o gesto de proteção. Um personagem com vida pode cair e continuar reagindo aos impactos. Em <b>Manequins</b>, o primeiro impacto libera as articulações. Trocar de modo no menu reinicia o cenário.</p>
- <p>Em <b>Armados</b>, os NPCs caminham e vigiam o galpão sem atirar. Dispare no piso e observe como eles buscam abrigo, se abaixam e espiam. As barreiras bloqueiam os disparos. Acertar a arma pode desarmar um NPC sem tirar vida.</p>
- <p>Pressione <b>T</b> e repita um disparo. O ponto do tiro muda a queda. No meio da testa o personagem cai na hora. No lado da cabeça ele pode cambalear. Na barriga ele dobra o corpo. Os passos e o tempo em pé variam a cada rodada.</p>
+ <p>Em <b>NPCs</b>, cada personagem tem 100 pontos de vida. A região ferida muda o gesto de proteção. Quem cai com vida vira, senta, ajoelha ou se arrasta com a mão no ferimento, e continua reagindo aos impactos. Em <b>Manequins</b>, o primeiro impacto libera as articulações. Trocar de modo no menu reinicia o cenário.</p>
+ <p>O tiro cai em algum ponto dentro do <b>círculo da mira</b>. Ele abre a cada disparo e ao andar, e fecha quando você segura o botão direito parado. O fuzil é preciso no primeiro tiro e abre na rajada. A escopeta é sempre aberta. O recuo sobe a mira: puxe o mouse para baixo. Em <b>Ajustes</b>, desligue <b>Mira realista</b> para o tiro ir sempre ao centro.</p>
+ <p>No <b>Arsenal</b>, no menu, cada arma tem seis encaixes para trocar peças. Toda peça dá uma coisa e tira outra. Armas leves saem mais rápido, principalmente correndo, e armas pesadas tremem menos. Muitos tiros seguidos esquentam o cano: com a barra vermelha embaixo das balas, o círculo não fecha e a rajada fica mais lenta. No Ataque você leva a pistola e uma arma longa.</p>
+ <p>Em <b>Armados</b>, os NPCs caminham e vigiam o galpão sem atirar. Dispare no piso e observe como eles buscam abrigo, se abaixam e espiam. As barreiras bloqueiam os disparos. Acertar a arma pode desarmar um NPC sem tirar vida. Quem cai ferido saca a pistola aos poucos e aponta para você, também sem atirar.</p>
+ <p>Pressione <b>T</b> e repita um disparo. O ponto do tiro muda a queda. No meio da testa o personagem cai na hora. No lado da cabeça ele pode cambalear. Na barriga ele dobra o corpo. Pé, canela, joelho e coxa derrubam cada um de um jeito. Os passos e o tempo em pé variam a cada rodada.</p>
  <p>O mouse gira a câmera em volta do seu personagem. <b>Esc</b> para o jogo e abre o menu. Para usar os botões da tela, pause com <b>Espaço</b> antes: nesse caso Esc só solta o mouse, e um clique na cena o prende de novo. Parado, dá para olhar para qualquer lado sem virar o corpo. Ao mirar ou atirar, ele se vira para o alvo e levanta a arma.</p>
-<p>Em <b>Ataque</b>, inimigos armados chegam pelo portão e pelas laterais do <b>Pátio de cargas</b>. Segure <b>Shift</b> para correr e use <b>C</b> para agachar atrás das barreiras. Ao atirar agachado, o personagem sobe, dispara e volta a se esconder. Segure o botão direito para continuar mirando. Um inimigo atingido no braço perde a arma longa e saca uma pistola.</p>
+<p>Em <b>Ataque</b>, inimigos armados chegam pelo portão e pelas laterais do <b>Pátio de cargas</b>. Segure <b>Shift</b> para correr e use <b>C</b> para agachar atrás das barreiras. Ao atirar agachado, o personagem sobe, dispara e volta a se esconder. Segure o botão direito para continuar mirando. Um inimigo atingido em cheio no braço perde a arma longa e saca uma pistola. Se for o braço direito, ele demora mais e erra mais. Cuidado com quem caiu: ele pode atirar do chão por alguns segundos. Alguns desistem e levantam a mão.</p>
 <p>O arco vermelho em volta da mira mostra de onde veio o tiro. Sua vida volta aos poucos depois de alguns segundos sem ser atingido. Com o mouse solto, o ataque fica parado.</p>
 <p>No Treino, use a câmera livre para observar a cena de perto, mesmo durante a pausa. Volte à câmera no ombro para continuar de onde estava olhando.</p>
  <div class="mapping">
@@ -136,11 +150,12 @@
 <span>Abrir o menu</span><kbd>Esc</kbd>
  <span>Câmera livre no Treino</span><kbd>C</kbd>
  <span>Correr e agachar no pátio</span><kbd>Shift / C</kbd>
+ <span>Prender a respiração na luneta</span><kbd>Shift</kbd>
  <span>Subir ou descer</span><kbd>E / X</kbd>
  <span>Distância da câmera</span><kbd>Roda do mouse</kbd>
 <span>Câmera atrás do personagem</span><kbd>Home</kbd>
  <span>Modo de alvo</span><kbd>N</kbd>
- <span>Trocar arma</span><kbd>Q ou 4, 5, 6</kbd>
+ <span>Trocar arma</span><kbd>Q ou 4, 5, 6, 7</kbd>
  <span>Levantar a arma e mirar</span><kbd>Segure o botão direito</kbd>
  <span>Recarregar</span><kbd>R</kbd>
  <span>Pausar ou continuar</span><kbd>Espaço</kbd>
@@ -148,8 +163,8 @@
  <span>Ajustes</span><kbd>P</kbd>
  <span>Reiniciar o cenário</span><kbd>T</kbd>
  </div>
- <p class="onlyTouch">O botão Menu fica no canto de cima. Arraste na cena para girar a câmera e use o controle circular para andar pelo cenário. A mira fica fixa no centro: toque em ATIRAR para disparar (segure com a carabina para rajada), na mira para aproximar e em R para recarregar. Toque na arma para trocar. No pátio aparecem mais dois botões, para correr e agachar.</p>
- <p>Na perna, um acerto de pistola faz o NPC mancar. Dois acertos de carabina ou um acerto direto de escopeta podem derrubá-lo. Use <b>T</b> para repor os personagens.</p>
+ <p class="onlyTouch">O botão Menu fica no canto de cima. Arraste na cena para girar a câmera e use o controle circular para andar pelo cenário. A mira fica fixa no centro: toque em ATIRAR para disparar (segure com o fuzil para rajada), na mira para aproximar e em R para recarregar. Toque na arma para trocar. No pátio aparecem mais dois botões, para correr e agachar.</p>
+ <p>Na perna, um acerto de pistola faz o NPC mancar. Dois acertos de fuzil ou um acerto direto de escopeta podem derrubá-lo. Use <b>T</b> para repor os personagens.</p>
  <p>Com a simulação pausada, dispare e avance um passo de cada vez (1/120 s) para ver o impacto. Reiniciar o cenário preserva os ajustes de física.</p>
  </section>
  <button class="back" id="back">Voltar</button>

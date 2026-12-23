@@ -1,8 +1,13 @@
 import { build } from 'esbuild'
 import { readFileSync as read, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
-const files = {}
-for (const f of readdirSync('assets'))
-  files[f.split('.')[0]] = 'data:image/jpeg;base64,' + read('assets/' + f, 'base64')
+const files = {},
+  models = {}
+for (const f of readdirSync('assets')) {
+  const [name, kind] = f.split('.'),
+    data = read('assets/' + f, 'base64')
+  if (kind === 'bin') models[name] = data
+  else files[name] = 'data:image/jpeg;base64,' + data
+}
 const fonts = [
   ['Barlow', 'barlow', 600],
   ['Barlow', 'barlow', 700],
@@ -51,7 +56,9 @@ const html = read('src/index.html', 'utf8')
   .replace('/*styles*/', () => faces + read('src/style.css', 'utf8'))
   .replace(
     '/*code*/',
-    () => 'const IMAGES=' + JSON.stringify(files) + ';\n' + code.replaceAll('</script>', '<\\/script>'),
+    () =>
+      `const IMAGES=${JSON.stringify(files)},MODELS=${JSON.stringify(models)};\n` +
+      code.replaceAll('</script>', '<\\/script>'),
   )
   .replace('</html>', () => '<!--\n' + licenses.replaceAll('--', '—') + '\n--></html>')
 writeFileSync('dist/index.html', html)

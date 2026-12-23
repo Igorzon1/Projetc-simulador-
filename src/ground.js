@@ -1,7 +1,9 @@
 import { range } from './balance.js'
-// A downed, living actor works from the actual landing pose. The hip is
-// anchored and all other pivots follow the same tree as the ragdoll.
+// The first moments on the floor, from the actual landing pose. The hip is
+// anchored and all other pivots follow the same tree as the ragdoll. What
+// comes after, once they can move, is in downed.js.
 import { T, v, clamp } from './engine.js'
+import { carry, plan, woundAt } from './downed.js'
 
 const parent = [1, 2, 3, -1, 3, 4, 5, 1, 7, 8, 3, 10, 11, 1, 13, 14]
 const up = v(0, 1, 0)
@@ -26,7 +28,8 @@ function radius(part, q) {
   const local = up.clone().applyQuaternion(q.clone().invert())
   return (Math.abs(local.x) * part.w + Math.abs(local.y) * part.h + Math.abs(local.z) * part.d) * 0.5
 }
-export function captureGround(a, links) {
+// `room` tells if a pose has space around it. `direct` skips the landing.
+export function captureGround(a, links, room, direct) {
   const bones = a.parts.map((p, i) => {
     const pos = p.g.position.clone(),
       q = p.g.quaternion.clone()
@@ -61,16 +64,27 @@ export function captureGround(a, links) {
     tempo: range(0.89, 1.12),
     effort: range(0.92, 1.09),
   }
+  plan(a, a.ground, room, direct)
   for (const p of a.parts) {
     p.momentum.set(0, 0, 0)
     p.spin.set(0, 0, 0)
   }
 }
 
+function sorePoint(a, from) {
+  const { i } = a.sore,
+    { g, restQuaternion } = a.parts[i]
+  const turn = g.quaternion.clone().multiply(restQuaternion.clone().invert()).multiply(a.bindRot)
+  const goal = woundAt(a, { [i]: g.position }, { [i]: turn }, from)
+  // Under the leg there is only floor.
+  goal.y = Math.max(goal.y, 0.085)
+  return goal
+}
 export function moveGround(a, dt) {
   const g = a.ground,
     p = a.parts
   g.time += dt
+  if (carry(a, g, dt)) return
   const { bones: b, free, spine, leg, kneeAxis, bend } = g
   const t = g.time,
     cycle = 5.15 + 0.31 * a.id,
@@ -110,7 +124,7 @@ export function moveGround(a, dt) {
     pose()
     // Limit downward motion at the floor by turning the segment around
     // its joint, never by separating it from the rest of the chain.
-    for (let j = 0; j < 3; j++) {
+    for (let j = 0; j < 6; j++) {
       const depth = bone.bottom + radius(part, m.quaternion) - m.position.y
       if (depth <= 0.0003) break
       const axis = m.position.clone().sub(pivot)
@@ -153,7 +167,7 @@ export function moveGround(a, dt) {
     const shoulder = start(i)
     const elbow = b[i + 1].joint
     const original = elbow.clone().sub(b[i].joint)
-    const goal = p[leg].g.position.clone().addScaledVector(up, 0.16)
+    const goal = a.sore ? sorePoint(a, shoulder) : p[leg].g.position.clone().addScaledVector(up, 0.16)
     const upperTarget = movable ? goal.clone().sub(shoulder) : elbow.clone().sub(shoulder)
     const upper = swing(original, upperTarget, movable ? reach * 0.52 : 1)
     if (movable) upper.premultiply(lift(original, 0.22 * raise))

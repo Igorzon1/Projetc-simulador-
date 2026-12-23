@@ -1,5 +1,7 @@
 import { portrait } from './portrait.js'
-import { longGun } from './longGun.js'
+import { gloves } from './longGun.js'
+import { assemble, scrap, CLIP } from './gunsmith.js'
+import { weapons, factory } from './arsenal.js'
 import { human, hand } from './people.js'
 import {
   T,
@@ -56,12 +58,16 @@ const WAIST = 0.98,
   REST = v(0, -0.093, -0.012),
   head = group(body, REST.x, REST.y, REST.z),
   gun = group(hero),
+  // The hands on the pistol, the left one apart, and on a long weapon.
+  grasp = group(gun),
   support = group(gun),
-  slide = group(gun),
+  both = group(gun),
   bang = group(gun)
 export const barrelTip = group(gun, 0, 0.073, -0.199),
   shellOrigin = group(gun, 0.015, 0.079, -0.076)
-let flame, glow, clip
+let flame, glow
+// The player's weapons as they were put together. See gunsmith.js.
+export const models = []
 function sew(g, m, points, width = 0.001) {
   return line(g, m, points, width, Math.max(12, points.length), false, 5)
 }
@@ -189,7 +195,8 @@ function hat() {
     bevelSegments: 3,
   })
   let a = bill.attributes.position
-  for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) + 2.6 * a.getX(i) ** 2 - 0.1 * a.getY(i) + 0.016)
+  for (let i = 0; i < a.count; i++)
+    a.setZ(i, a.getZ(i) + 2.6 * a.getX(i) ** 2 - 0.1 * a.getY(i) + 0.016)
   bill.computeVertexNormals()
   mesh(h, bill, cap, 0, 0.021, 0).rotation.x = half
   // Ear defenders, yokes, coiled lead
@@ -301,7 +308,8 @@ function torso() {
   box(b, vest, 0, -0.496, 0.255, 0.329, 0.377, 0.047, 0.021)
   for (let i = 0; i < 6; i++) {
     box(b, web, 0, -0.403 - i * 0.046, 0.281, 0.303, 0.028, 0.007, 0.003)
-    for (let j = -3; j <= 3; j++) box(b, vest, 0.041 * j, -0.403 - i * 0.046, 0.285, 0.005, 0.027, 0.003)
+    for (let j = -3; j <= 3; j++)
+      box(b, vest, 0.041 * j, -0.403 - i * 0.046, 0.285, 0.005, 0.027, 0.003)
   }
   for (let s of [-1, 1]) {
     let loop = [
@@ -373,8 +381,7 @@ function limb(parent, start, end, sections, m, folds) {
   )
   return g
 }
-const receivers = [],
-  arms = [],
+const arms = [],
   legs = []
 let selected = 0,
   freeHand
@@ -511,49 +518,25 @@ function makeLegs() {
   box(g, web, 0.03, -0.075, 0, 0.142, 0.022, 0.198, 0.02)
   box(g, web, 0.03, -0.135, 0, 0.136, 0.022, 0.186, 0.02)
 }
-function pistol() {
-  const base = group(gun)
-  receivers.push(base)
-  let grip = box(base, rubber, 0, -0.004, -0.004, 0.041, 0.131, 0.062, 0.008)
-  grip.rotation.x = -0.23
-  box(base, dark, 0, 0.048, -0.068, 0.038, 0.038, 0.195, 0.005)
-  box(base, steel, 0, 0.054, -0.042, 0.04, 0.018, 0.102, 0.003)
-  box(base, dark, 0, 0.021, -0.08, 0.032, 0.047, 0.013, 0.004)
-  box(base, dark, 0, 0.003, -0.055, 0.028, 0.01, 0.052, 0.004)
-  box(slide, steel, 0, 0.079, -0.083, 0.044, 0.046, 0.226, 0.004)
-  box(slide, dark, 0, 0.096, -0.081, 0.042, 0.014, 0.217, 0.003)
-  box(slide, plastic, 0, 0.078, 0.03, 0.036, 0.033, 0.007, 0.003)
-  box(slide, steel, 0, 0.079, 0.034, 0.03, 0.026, 0.004, 0.003)
-  for (let i = 0; i < 4; i++) box(slide, dark, 0, 0.071 + i * 0.004, 0.037, 0.028, 0.0015, 0.003)
-  box(slide, dark, 0, 0.105, 0.008, 0.041, 0.007, 0.019)
-  for (let s of [-1, 1]) {
-    box(slide, plastic, s * 0.014, 0.111, 0.011, 0.012, 0.012, 0.016, 0.002)
-    sphere(slide, mat(0xffefa5, 'white', 1.5, 5), s * 0.014, 0.112, 0.02, 0.0027)
-    for (let i = 0; i < 9; i++)
-      box(slide, dark, s * 0.022, 0.078, 0.021 - i * 0.005, 0.002, 0.034, 0.0024).rotation.x = -0.25
-  }
-  box(slide, dark, 0, 0.106, -0.182, 0.006, 0.012, 0.011)
-  box(slide, ochre, 0, 0.109, -0.176, 0.004, 0.005, 0.001)
-  box(slide, plastic, 0, 0.092, -0.067, 0.047, 0.019, 0.048, 0.002)
-  cyl(slide, silver, 0, 0.079, -0.197, 0.012, 0.016).rotation.x = half
-  clip = box(gun, dark, 0, -0.075, 0.014, 0.045, 0.018, 0.067, 0.003)
-  let hand = sphere(base, glove, 0.027, -0.003, 0.037, 0.042, 0.053, 0.068)
+function hands() {
+  let hand = sphere(grasp, glove, 0.027, -0.003, 0.037, 0.042, 0.053, 0.068)
   hand.rotation.x = 0.48
   sphere(support, glove, -0.037, -0.006, 0.013, 0.043, 0.055, 0.07).rotation.x = -0.29
   for (let i = 0; i < 4; i++) {
     let y = 0.016 - 0.017 * i
-    let knuckle = box(base, i === 0 ? glove : rubber, 0.032, y, -0.016, 0.044, 0.018, 0.066, 0.008)
+    let knuckle = box(grasp, i === 0 ? glove : rubber, 0.032, y, -0.016, 0.044, 0.018, 0.066, 0.008)
     knuckle.rotation.y = 0.19
-    box(base, glove, 0.021, y - 0.007, -0.043, 0.045, 0.016, 0.04, 0.007).rotation.y = -0.32
+    box(grasp, glove, 0.021, y - 0.007, -0.043, 0.045, 0.016, 0.04, 0.007).rotation.y = -0.32
     box(support, glove, -0.014, y - 0.009, -0.056, 0.064, 0.018, 0.046, 0.008).rotation.y = 0.31
-    box(base, glove, -0.022, y - 0.007, -0.019, 0.02, 0.016, 0.043, 0.006)
-    sphere(base, web, 0.052 - i * 0.001, y, 0.012, 0.007, 0.007, 0.019, 10)
+    box(grasp, glove, -0.022, y - 0.007, -0.019, 0.02, 0.016, 0.043, 0.006)
+    sphere(grasp, web, 0.052 - i * 0.001, y, 0.012, 0.007, 0.007, 0.019, 10)
   }
   box(support, glove, -0.029, 0.031, -0.015, 0.024, 0.026, 0.105, 0.01).rotation.x = 0.17
-  box(base, glove, 0.022, 0.026, 0.038, 0.037, 0.019, 0.074, 0.008).rotation.z = 0.75
-  batch(base)
+  box(grasp, glove, 0.022, 0.026, 0.038, 0.037, 0.019, 0.074, 0.008).rotation.z = 0.75
+  batch(grasp)
   batch(support)
-  batch(slide)
+  gloves(both)
+  batch(both)
   const flashTex = paint(256, 256, (c) => {
     c.translate(128, 128)
     for (let i = 0; i < 21; i++) {
@@ -595,24 +578,42 @@ export function createPlayer() {
   torso()
   makeArms()
   makeLegs()
-  pistol()
-  for (const pump of [false, true]) {
-    const model = longGun(pump, true)
-    gun.add(model)
-    receivers.push(model)
-  }
+  hands()
   cast(hero)
+  for (const i of weapons.keys()) refit(i, factory(i))
   // The muzzle flash is light, it must not reach the shadow map.
   bang.traverse((o) => o.layers.disable(1))
   ground = shadow(0, 0, 0.92, 0.78, 0.62)
   selectWeapon(0)
 }
+// Another set of parts for the weapon `i`. The model is made again, so this is
+// only for when nothing is moving.
+export function refit(i, picks) {
+  const old = models[i]
+  models[i] = assemble(i, picks)
+  if (old) {
+    models[i].g.position.copy(old.g.position)
+    old.g.parent.add(models[i].g)
+    scrap(old)
+  } else gun.add(models[i].g)
+  selectWeapon(selected)
+}
+// The arsenal and the fall borrow a model. This puts it back in the hands.
+export function takeBack() {
+  for (const { g } of models) {
+    if (g.parent !== gun) gun.add(g)
+    g.position.set(0, 0, 0)
+    g.rotation.set(0, 0, 0)
+  }
+  selectWeapon(selected)
+}
 export function selectWeapon(id) {
   selected = id
-  receivers.forEach((m, i) => (m.visible = id === i))
-  clip.visible = slide.visible = support.visible = id === 0
+  models.forEach(({ g }, i) => (g.visible = id === i || g.parent !== gun))
+  grasp.visible = support.visible = id === 0
+  both.visible = id > 0
   gun.scale.setScalar(id ? 1.02 : 1.12)
-  barrelTip.position.set(0, id ? 0.099 : 0.073, [-0.199, -0.56, -0.674][id])
+  barrelTip.position.copy(models[id].tip)
   bang.position.copy(barrelTip.position)
   bang.position.z -= 0.046
 }
@@ -636,6 +637,7 @@ const movable = () => [
 export function heldWeapon() {
   return {
     id: selected,
+    model: models[selected].g,
     at: gun.getWorldPosition(v()),
     turn: gun.getWorldQuaternion(new T.Quaternion()),
   }
@@ -664,6 +666,7 @@ export function endFall() {
   fallen = null
   rightHand.visible = false
   gun.visible = true
+  takeBack()
 }
 // `k` goes from the last pose on foot (0) to the body on its own (1).
 export function fold(a, k) {
@@ -781,6 +784,8 @@ export function pose({
   t,
   blast,
   duck = 0,
+  // From 1 with the weapon that is being changed at the hip, to 0.
+  stowed = 0,
 }) {
   hero.position.set(at.x, 0, at.z)
   hero.rotation.y = yaw
@@ -912,13 +917,19 @@ export function pose({
     gun.position.lerp(hands, w)
     gun.quaternion.slerp(turned(0.3, 0.36, -0.42), w)
   }
+  if (stowed > 0) {
+    // Down past the hip and back up again.
+    const w = ease(stowed)
+    gun.position.lerp(long ? v(0.2, 0.92 - drop, 0.02) : v(0.27, 0.86 - drop, 0.02), w)
+    gun.quaternion.slerp(turned(-1.25, 0.2, 0.1), w)
+  }
   gun.position.add(v(0, 0, 0.05 * recoil).applyQuaternion(gun.quaternion))
   gun.quaternion.multiply(turned(0.17 * recoil, 0))
   gun.updateMatrix()
 
-  const both = long ? 1 : Math.max(ease((aim - 0.45) / 0.45), ease(loading * 2.2))
-  support.visible = !long && both > 0.6
-  freeHand.visible = !long && both <= 0.6
+  const joined = long ? 1 : Math.max(ease((aim - 0.45) / 0.45), ease(loading * 2.2))
+  support.visible = !long && joined > 0.6
+  freeHand.visible = !long && joined <= 0.6
   for (const { s, upper, fore } of arms) {
     const wrist = (s > 0 ? grip.right : grip.left).clone()
     if (s < 0) wrist.lerp(long ? v(-0.03, -0.06, -0.1) : v(-0.03, -0.12, 0.03), loading)
@@ -927,20 +938,21 @@ export function pose({
       const free = v(-0.285, 0.868 - drop, -0.035 - swingArm)
       free.lerp(v(-0.17, 1.03 - drop, -0.36), duck * (1 - 0.4 * walk))
       free.lerp(v(-0.225, 1.08 - drop + 0.5 * pump, -0.18 - pump), run)
-      wrist.lerpVectors(free, wrist.clone(), both)
+      wrist.lerpVectors(free, wrist.clone(), joined)
     }
-    const bent = s > 0 ? Math.max(raised, +long, loading, 0.7 * duck) : both
+    const bent = s > 0 ? Math.max(raised, +long, loading, 0.7 * duck) : joined
     const pole = v(s * 0.35, -0.12, 1).lerp(v(s * 0.72, -1, 0.22), bent)
     chain(upper, fore, shoulders[s], wrist, UPPER, FORE, pole, v(0, 0, 1).lerp(v(0, 1, 0.3), bent))
   }
 
-  slide.position.z = recoil * 0.038
-  clip.position.y = -0.075 - loading * 0.064
+  models[0].slide.position.z = recoil * 0.038
+  models[0].clip.position.y = CLIP - loading * 0.064
   bang.visible = blast > 0.02
   if (bang.visible) {
     flame.material.rotation = t * 123
-    flame.scale.setScalar((selected === 2 ? 0.46 : 0.315) * blast)
-    glow.material.opacity = 0.78 * blast
+    const { flash } = weapons[selected]
+    flame.scale.setScalar(0.315 * flash * blast)
+    glow.material.opacity = 0.78 * blast * Math.min(1, flash)
   }
   hero.updateMatrixWorld()
 }

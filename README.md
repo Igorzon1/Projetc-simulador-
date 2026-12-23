@@ -10,13 +10,17 @@ Simulador 3D em terceira pessoa para observar como a direção do impacto, a pos
 
 Baixe [o HTML completo](https://raw.githubusercontent.com/Igorzon1/Projetc-simulador-/main/dist/index.html), salve como `index.html` e abra o arquivo em um navegador com WebGL 2 e aceleração gráfica. Se o navegador mostrar o código, use **Salvar como**. Também é possível baixar o ZIP do repositório, extraí-lo e abrir [dist/index.html](dist/index.html). O jogo funciona offline.
 
-O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. No **Ataque**, inimigos armados entram no **Pátio de cargas** pelo portão e pelas laterais e atiram em você. Agache atrás das proteções: a vida volta aos poucos depois de alguns segundos sem levar tiro. As ondas e as três dificuldades ainda não existem.
+O jogo abre no menu. Escolha **Treino**, um dos três modos e **Jogar**. No **Ataque**, soldados armados entram no **Pátio de cargas** pelo portão e pelas laterais e atiram em você. Agache atrás das proteções: a vida volta aos poucos depois de alguns segundos sem levar tiro. Quem cai ferido ainda pode atirar do chão por alguns segundos, e alguns desistem. As ondas e as três dificuldades ainda não existem.
+
+A mira é um círculo, e o tiro cai em algum ponto dentro dele. Ele abre a cada disparo e ao andar, e fecha quando você segura o botão direito parado. Cada arma tem a própria abertura. Para voltar ao tiro exato, desligue **Mira realista** em **Ajustes**.
+
+No **Arsenal**, que abre no menu e na pausa, há quatro armas: pistola, fuzil, escopeta 12 e sniper. Cada uma tem seis encaixes com três peças. Toda peça melhora uma coisa e piora outra, e as barras mostram a diferença. As escolhas ficam salvas no navegador. No Treino, as quatro armas estão liberadas. No Ataque, você leva a pistola e a arma longa marcada em **Levar para o Ataque**.
 
 | Modo do Treino | Experimente |
 | --- | --- |
-| **NPCs** | Em 0,5×, observe como os braços e o tórax reagem antes de as pernas cederem. Vá até a lateral de um NPC e compare um acerto pelo centro da cabeça com um raspão no contorno. Use **T** entre as tentativas. |
+| **NPCs** | Em 0,5×, observe como os braços e o tórax reagem antes de as pernas cederem. Vá até a lateral de um NPC e compare um acerto pelo centro da cabeça com um raspão no contorno. Use **T** entre as tentativas. Depois atire no pé, na canela, no joelho e na coxa e espere alguns segundos: cada ponto derruba de um jeito, e a pessoa vira, senta, ajoelha ou se arrasta com a mão no ferimento. |
 | **Manequins** | Observe a resposta das articulações já no primeiro impacto. |
-| **Armados** | Dispare no piso. Os NPCs interrompem a patrulha, buscam abrigo e espiam por cima das barreiras. |
+| **Armados** | Dispare no piso. Os NPCs interrompem a patrulha, buscam abrigo e espiam por cima das barreiras. Quem cai ferido saca a pistola aos poucos e aponta, sem atirar. |
 
 ### Ver os personagens de perto
 
@@ -63,30 +67,30 @@ O [mapa dos arquivos e testes](docs/CONTEXTO.md) indica onde alterar cada compor
 | Esc | Parar o jogo e abrir o menu. Com a simulação pausada em **Espaço**, só solta o mouse para usar os botões da tela. Mais um Esc abre o menu. |
 | Clique na cena com o mouse solto | Entregar o mouse à câmera |
 | Mover o mouse ou usar as setas | Girar a câmera em volta do personagem |
-| Clique esquerdo | Levantar a arma e disparar. Segure para uma rajada com a carabina. |
-| Segurar o botão direito | Levantar a arma e aproximar a câmera do ombro |
+| Clique esquerdo | Levantar a arma e disparar. Segure para uma rajada com o fuzil. |
+| Segurar o botão direito | Levantar a arma, aproximar a câmera do ombro e deixar o círculo da mira fechar |
 | Roda do mouse | Afastar ou aproximar a câmera (zoom na câmera livre) |
 | C | No galpão, alternar entre câmera no ombro e câmera livre. No pátio, agachar ou levantar. |
-| Shift | Correr no pátio, segurando junto com a direção |
+| Shift | Correr no pátio, segurando junto com a direção. Na luneta, prender a respiração por até quatro segundos |
 | Home | Voltar a câmera para trás do personagem |
 | W, A, S, D | Andar livremente pelo cenário (com colisão nas paredes e obstáculos) ou deslocar a câmera livre |
 | E, X | Subir e descer na câmera livre |
 | N | Alternar entre NPCs, Armados e Manequins, reiniciando o cenário |
 | Q ou clique no indicador da arma | Trocar de arma |
-| 4, 5, 6 | Pistola, carabina ou escopeta |
+| 4, 5, 6, 7 | Pistola, fuzil, escopeta ou sniper. No Ataque, só as duas que você levou |
 | R | Recarregar a arma selecionada |
 | Espaço | Pausar ou retomar |
 | . | Avançar um passo durante a pausa |
 | 1, 2, 3 | Escolher 0,1×, 0,5× ou 1× |
 | T | Repor alvos, vida, objetos e munição |
-| P ou H | Abrir os **Ajustes** para mudar a física, a sensibilidade da câmera e a qualidade da imagem ou consultar a ajuda |
+| P ou H | Abrir os **Ajustes** para mudar a física, a sensibilidade da câmera, a mira e a qualidade da imagem ou consultar a ajuda |
 | M ou F | Alternar som ou tela cheia, quando disponível |
 
-No celular, o botão de menu fica no canto de cima. Arraste na cena para girar a câmera e a mira fixa no centro da tela. Toque no botão **ATIRAR** à direita para disparar (segure com a carabina para rajada automática). Toque na arma para trocar. Use o controle circular para andar livremente pelo galpão, o ícone de câmera para mudar de visão e os demais botões à direita para mirar e recarregar. No pátio há mais dois botões: correr e agachar.
+No celular, o botão de menu fica no canto de cima. Arraste na cena para girar a câmera e a mira fixa no centro da tela. Toque no botão **ATIRAR** à direita para disparar (segure com o fuzil para rajada automática). Toque na arma para trocar. Use o controle circular para andar livremente pelo galpão, o ícone de câmera para mudar de visão e os demais botões à direita para mirar e recarregar. No pátio há mais dois botões: correr e agachar.
 
 ## Créditos
 
-A cena e os personagens foram modelados em código para esta simulação, com os vídeos fornecidos como referências de enquadramento e movimento. O projeto usa Three.js, cannon-es e as fontes Barlow e Barlow Condensed. As licenças acompanham o HTML.
+A cena, o jogador e os personagens do Treino foram modelados em código para esta simulação, com os vídeos fornecidos como referências de enquadramento e movimento. O soldado do Ataque partiu de um modelo gerado com o [Tripo](https://www.tripo3d.ai/), com malha, textura e rostos refeitos para o jogo. O projeto usa Three.js, cannon-es e as fontes Barlow e Barlow Condensed. As licenças acompanham o HTML.
 
 Texturas CC0 da [Poly Haven](https://polyhaven.com/license), redimensionadas e comprimidas para uso offline.
 

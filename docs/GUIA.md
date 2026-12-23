@@ -8,6 +8,15 @@ Simulador 3D em terceira pessoa para experimentar impactos, reações e quedas. 
 
 **Câmera livre em terceira pessoa.** Escolha **Jogar** e mova o mouse. Dê uma volta completa em torno do personagem parado: o corpo não vira. Ande com **W, A, S, D** e olhe para outro lado. Segure o botão direito e veja a arma subir e a câmera chegar perto do ombro, com a mira no mesmo ponto. Encoste em uma parede ou caixa: a câmera se aproxima sem atravessar.
 
+**Mira.** Em **NPCs**, segure o botão direito e espere cerca de um segundo: o círculo fecha e balança devagar. Atire uma vez e depois várias seguidas. O círculo abre, a mira sobe e os tiros se espalham dentro dele. Ande enquanto mira e compare. Troque de arma com **Q**: o fuzil fecha quase em um ponto, mas abre rápido na rajada, e a escopeta fica sempre aberta. Pause com **Espaço** e veja a mira parar. Para comparar quedas acertando sempre o mesmo ponto, desligue **Mira realista** em **Ajustes**.
+
+**Arsenal.** Abra **Arsenal** no menu. Escolha uma arma em cima, um encaixe na lista e passe o mouse sobre as peças: as barras mostram em verde o que melhora e em vermelho o que piora. Clique para colocar e arraste a arma para girar. Volte ao Treino e compare a mesma arma antes e depois. **Peças de fábrica** desfaz tudo naquela arma. Alguns testes rápidos:
+
+- **Peso.** No Ataque, corra com **Shift** e clique para atirar. A pistola responde quase na hora, o fuzil demora um pouco e a sniper demora mais. Coloque cano curto e coronha leve no fuzil e repita.
+- **Calor.** Segure a rajada do fuzil até o fim do carregador. A barra embaixo das balas enche, o cano solta fumaça, o círculo não fecha e os tiros saem mais espaçados. A arma não trava e esfria sozinha. O cano pesado aguenta mais, e o silenciador esquenta antes.
+- **Sniper.** Pressione **7** e segure o botão direito: a luneta abre. Segure **Shift** para prender a respiração. Quando o fôlego acaba, a arma treme mais por um instante. No toque, a respiração prende sozinha.
+- **Silenciador.** No Ataque, marque uma arma longa com silenciador e atire de longe. Quem está distante não descobre a sua posição pelo som, mas quem já viu você continua atirando.
+
 ## O que testar na versão 6
 
 **Quedas diferentes.** Selecione NPCs, escopeta e 0,5×. Faça o mesmo disparo no pé em várias rodadas e use **T** entre elas. Observe qual pé está à frente, quando o joelho cede e como os braços se abrem. Tente também repetir o teste no modo Manequins.
@@ -16,9 +25,9 @@ Nos manequins e nos impactos nas pernas, o simulador alterna quatro formas de pe
 
 **Pátio de cargas (Ataque).** Escolha **Ataque** e **Jogar**. Você tem alguns segundos antes de os primeiros inimigos chegarem. Segure **Shift** com **W** para correr e veja o corpo inclinar e os dois pés saírem do chão. Pare atrás de uma barreira listrada e pressione **C**: o personagem se ajoelha e fica escondido, mas você ainda vê por cima. Segure o botão direito para subir a arma e atirar sobre a barreira. Recarregue com **R** ainda agachado: a arma fica baixa até você atirar. O contêiner amarelo é aberto dos dois lados. Os inimigos chegam pelo portão ao fundo e pelas duas entradas laterais.
 
-**Inimigos e vida.** Fique em campo aberto e veja os inimigos correrem até uma proteção, espiarem e atirarem em rajadas. O arco vermelho em volta da mira mostra de onde veio o tiro. Agache atrás de uma barreira: depois de cerca de quatro segundos sem levar tiro, a vida volta aos poucos. Se você demorar escondido, eles procuram outro ângulo. Um tiro no meio do corpo fere sem desarmar. Acerte o braço de um deles: a arma longa cai, ele se protege, saca uma pistola e volta a atirar. Se perder também a pistola, foge. Agachado atrás da barreira, dê um clique: o personagem sobe, atira e já se esconde de novo. Segure o botão direito para continuar mirando. Quando a vida acaba, o personagem cai de acordo com o ponto do tiro, e a tela oferece **Tentar de novo** e **Menu inicial**. O sangue pode ser desligado em **Ajustes**.
+**Inimigos e vida.** Os inimigos são soldados com fardas e rostos diferentes. Um tiro no meio da cabeça derruba mesmo com o capacete, mas um raspão na borda só atordoa. Fique em campo aberto e veja os inimigos correrem até uma proteção, espiarem e atirarem em rajadas. O arco vermelho em volta da mira mostra de onde veio o tiro. Agache atrás de uma barreira: depois de cerca de quatro segundos sem levar tiro, a vida volta aos poucos. Se você demorar escondido, eles procuram outro ângulo. Um tiro no meio do corpo fere sem desarmar. Acerte o braço de um deles em cheio: a arma longa cai, ele se protege, saca uma pistola e volta a atirar. Compare os dois braços. Com o direito ferido, ele demora mais para sacar, segura a pistola com a esquerda, treme e erra mais. Um raspão não desarma, mas atrapalha a mira. Se perder também a pistola, foge. Quem cai com vida ainda é perigoso: pode sacar a pistola e atirar do chão por até 20 segundos, com menos pontaria. Alguns desistem e levantam a mão. O capítulo **Pistola no chão** explica. Agachado atrás da barreira, dê um clique: o personagem sobe, atira e já se esconde de novo. Segure o botão direito para continuar mirando. Quando a vida acaba, o personagem cai de acordo com o ponto do tiro, e a tela oferece **Tentar de novo** e **Menu inicial**. O sangue pode ser desligado em **Ajustes**.
 
-**Armados.** Selecione **Armados** no menu ou pressione **N** a partir do modo NPCs. Os três personagens carregam duas carabinas e uma escopeta ao todo. Andam por trechos do galpão, param para observar e não disparam. Para testar a reação do grupo, dispare no piso. Os NPCs se deslocam em ritmos diferentes, agacham atrás de barreiras numeradas, espiam e voltam a patrulhar quando a área fica em silêncio. Novos disparos prolongam o tempo de proteção. O botão de pausa e a câmera livre permitem examinar os movimentos de lado.
+**Armados.** Selecione **Armados** no menu ou pressione **N** a partir do modo NPCs. Os três personagens carregam dois fuzis e uma escopeta ao todo. Andam por trechos do galpão, param para observar e não disparam. Para testar a reação do grupo, dispare no piso. Os NPCs se deslocam em ritmos diferentes, agacham atrás de barreiras numeradas, espiam e voltam a patrulhar quando a área fica em silêncio. Novos disparos prolongam o tempo de proteção. O botão de pausa e a câmera livre permitem examinar os movimentos de lado.
 
 Os trajetos de patrulha e as barreiras são próprios deste cenário. Cada NPC tem uma área de proteção e ajusta a posição levando em conta a origem do disparo. As barreiras têm colisão e bloqueiam os projéteis que as atingem. Um NPC ferido na perna passa a andar mais devagar. Ao cair ou quando o braço é atingido, o personagem solta a arma. Um acerto direto apenas no objeto também pode desarmá-lo sem causar dano ao personagem. A arma solta tem física própria e volta à mão ao reiniciar.
 
@@ -28,13 +37,13 @@ Os trajetos de patrulha e as barreiras são próprios deste cenário. Cada NPC t
 2. Mude para **Manequins** no menu (**Esc**) ou com **N** e repita o disparo no mesmo ponto. Nesse modo o primeiro impacto libera as articulações.
 3. Pause com **Espaço** e pressione **C**. A câmera livre permite andar ao redor dos personagens enquanto a simulação está parada. Mova o mouse para girar. Pressione **C** de novo para voltar ao ombro.
 4. Para acompanhar o projétil, pause antes de atirar. O disparo avança o primeiro passo. Use **1 passo** ou **.** para avançar mais 1/120 de segundo por vez.
-5. Compare a pistola, a carabina automática e a escopeta. Em **Ajustes**, altere o impulso ou a gravidade e reinicie com **T**. O cenário volta ao ponto de partida e os ajustes são preservados.
+5. Compare a pistola, o fuzil automático e a escopeta. Em **Ajustes**, altere o impulso ou a gravidade e reinicie com **T**. O cenário volta ao ponto de partida e os ajustes são preservados.
 
 ## Recuo do pé e reação no chão na versão 5
 
 Para comparar, selecione **Manequins** e **0,5×**. Observe de lado o que acontece nos primeiros instantes de um impacto no pé. O calcanhar recua, o peso passa para o outro apoio e o tronco tende a inclinar para a frente. A direção final ainda depende das colisões, da altura do contato, do impulso e da gravidade.
 
-Passe para **NPCs** e repita com a escopeta. Se o personagem cair com vida, deixe a simulação a **1×** e use **C** para observar de perto. Depois de estabilizar, ele respira, levanta a cabeça e o peito, tenta se apoiar com um braço e recolhe a perna ferida. As tentativas se alternam com pausas. O lado do apoio acompanha a posição da queda.
+Passe para **NPCs** e repita com a escopeta. Se o personagem cair com vida, deixe a simulação a **1×** e use **C** para observar de perto. Depois de estabilizar, ele respira, olha em volta e procura uma posição melhor. O capítulo **Feridos no chão** mostra o que cada ferimento permite.
 
 Um novo impacto devolve o controle à física a partir da posição atual. Se ainda houver pontos de vida, os gestos são retomados quando o corpo se apoia de novo. Quando a vida termina, as articulações podem entrar em repouso e os gestos cessam. Os manequins seguem apenas a física. Não há recuperação automática para a postura em pé.
 
@@ -53,7 +62,13 @@ Nos modos NPCs e Armados, o jogo mede por onde a linha do tiro passou no corpo e
 | Ombro ou lado do peito | O tronco gira e o personagem dá um passo para compensar. |
 | Costas | Dá passos para a frente e cai de bruços. |
 | Barriga | Dobra o corpo para a frente e os joelhos cedem. |
-| Quadril ou coxa | A perna daquele lado falha e o corpo cai para o mesmo lado. |
+| Quadril | A perna daquele lado falha e o corpo gira e cai para o mesmo lado. |
+| Coxa | A força acaba aos poucos e a pessoa senta para trás. |
+| Joelho | Desaba na hora. |
+| Canela | A perna vai para trás e o corpo cai para a frente, sobre as mãos. |
+| Tornozelo | O pé vira e o corpo cai para o lado ferido. |
+| Pé | Recua o calcanhar, às vezes dá um ou dois pulinhos no outro pé e cai sentado. |
+| Perna, por trás | O joelho dobra e o corpo vai para a frente. |
 
 Um acerto direto na cabeça tira toda a vida. O jogo distingue o raspão pelo comprimento do trecho que passa dentro do contorno da cabeça. Na escopeta, os projéteis de uma mesma descarga podem somar dano. Peito, barriga e quadril só mostram a queda completa quando a vida acaba. Antes disso, o personagem recua, dobra o corpo ou dá um passo e volta a se equilibrar. Com pouca vida, às vezes ele cai ainda vivo.
 
@@ -63,6 +78,40 @@ Um roteiro rápido em **0,5×**:
 2. Vá até a lateral do NPC e use a pistola. Compare um disparo pelo centro da cabeça com outro que só encoste na borda. Observe a vida e o início da queda.
 3. Dê três tiros de pistola no meio do peito. Depois repita no ombro e na barriga.
 4. Atire de novo enquanto o personagem cambaleia. O empurrão se soma à reação.
+
+## Feridos no chão
+
+Quem cai com vida espera um instante e procura uma posição. O ferimento decide quais são possíveis. Entre elas pesam como a pessoa caiu, a força que sobrou e o espaço em volta. Por isso o mesmo tiro pode terminar de mais de um jeito.
+
+| Ferimento | Mais comum | Também pode |
+| --- | --- | --- |
+| Pé ou tornozelo | Ajoelhar | Sentar e segurar o pé |
+| Canela | Sentar | Ficar meio deitado de lado |
+| Joelho | Sentar com a perna parada | Ficar meio deitado |
+| Coxa | Apoiar o cotovelo, meio deitado | Sentar |
+| Quadril | Ficar meio deitado sobre o lado bom | Virar de costas |
+| Duas pernas | De costas, meio erguido | De bruços, nos cotovelos |
+| Barriga | De lado, encolhido | Ajoelhar curvado |
+| Peito | De costas, meio erguido | Sentar |
+| Costas | De bruços, nos cotovelos | Ficar de lado |
+| Braço ou ombro | Ajoelhar | Sentar |
+
+Para observar, escolha **NPCs** ou **Armados** e o fuzil, acerte a mesma perna até a pessoa cair e aproxime a câmera. Espere de cinco a dez segundos. Repare nos braços e nas pernas durante a virada: eles dobram só para o lado natural, arrastam no piso e contornam o corpo. Se as pernas caírem cruzadas, uma passa por cima da outra. Com pouca vida, ela não consegue se sentar e se arrasta no máximo um metro e meio. Atire de novo no meio de uma virada: o corpo cai a partir daquela posição e tenta outra vez. No canto de uma caixa ou parede, ela escolhe só o que cabe ali.
+
+## Pistola no chão
+
+Escolha **Armados** e derrube alguém com um tiro na perna. A arma longa cai na hora. A pessoa olha para o ferimento, se ajeita e, de três a seis segundos depois, saca a pistola. Mais um ou dois segundos e ela está apontando para você. **No Treino ela nunca atira.** Ande em volta: ela acompanha com o tronco e, se precisar, gira o corpo aos poucos. De tempos em tempos o braço cansa e desce.
+
+| O que mudar | O que observar |
+| --- | --- |
+| Pé ou canela | Ajoelhada ou sentada, às vezes com as duas mãos na pistola |
+| Coxa ou quadril | Meio deitada, no cotovelo, com uma mão só |
+| Braço direito | Saca com a esquerda e demora mais |
+| Os dois braços ou as costas | Não saca |
+| Outro tiro no braço da pistola | A pistola cai e ela não pega outra |
+| Outro tiro na perna | Rola com a pistola na mão e aponta de novo |
+
+No **Ataque**, a mesma pessoa atira em você em rajadas de um ou dois tiros. Quem tem pouca vida, pouca coragem ou um ferimento grave larga a pistola e levanta a mão: conta como derrotado, e o jogo avisa. Fique atrás de uma barreira e espere: sem ver você, quem está no chão perde as forças antes.
 
 ## Qualidade da imagem
 
@@ -84,7 +133,7 @@ Use **T** para comparar os efeitos com a mesma postura inicial e 100 pontos de v
 | Arma | Reação a impactos na perna |
 | --- | --- |
 | Pistola | O primeiro acerto deixa o NPC mancando. O terceiro derruba. |
-| Carabina | O primeiro acerto faz o NPC mancar. Dois acertos derrubam. |
+| Fuzil | O primeiro acerto faz o NPC mancar. Dois acertos derrubam. |
 | Escopeta | O projétil central ou dois projéteis periféricos na perna derrubam. Um único acerto periférico faz o NPC mancar. |
 
 Os acertos nas duas pernas e de armas diferentes se acumulam. A perda de apoio e a vida são variáveis separadas. A intensidade do impulso altera o movimento e a queda. Os limites por arma são parâmetros de jogo em `src/arsenal.js`.
@@ -99,13 +148,13 @@ Os acertos nas duas pernas e de armas diferentes se acumulam. A perda de apoio e
 
 ## Como a simulação funciona
 
-Na visão sobre o ombro, um raio parte da altura do ombro, na linha da câmera, para definir o ponto de mira. Um projétil sai da posição visual do cano. Na câmera livre, ele parte da linha de visão. A cada intervalo de 1/120 de segundo, o simulador integra a gravidade e testa o segmento percorrido contra os objetos. A distância e o tempo de voo são estimativas do jogo. A escopeta simula vários projéteis, cada um com trajetória própria.
+Na visão sobre o ombro, um raio parte da altura do ombro, na linha da câmera, para definir o ponto de mira. Com a mira realista, esse ponto é sorteado dentro do círculo. Um projétil sai da posição visual do cano. Na câmera livre, ele parte da linha de visão. A cada intervalo de 1/120 de segundo, o simulador integra a gravidade e testa o segmento percorrido contra os objetos. A distância e o tempo de voo são estimativas do jogo. A escopeta simula vários projéteis, cada um com trajetória própria.
 
 Cada personagem tem 16 segmentos. No modo NPC, os passos e os gestos de proteção são animados a partir das articulações. A posição do quadril e dos pés determina os ângulos das pernas. O personagem pode cambalear, mancar ou proteger um membro. Ao perder o apoio ou esgotar os pontos de vida, o NPC tenta manter o equilíbrio por uma fração de segundo. Essa fase vai de menos de um décimo de segundo, em um tiro no meio da testa, a cerca de dois segundos, em um tiro frontal fora do centro da cabeça. A física de corpos rígidos então assume a pose, a velocidade e a rotação de cada segmento. A direção da queda depende dos apoios, do movimento anterior, dos impulsos e das colisões. No modo manequim, isso acontece já no primeiro impacto. Os barris e as caixas de papelão também se movem.
 
 ## Verificação da queda
 
-O teste em `tests/falls.cjs` repete cada ponto do corpo várias vezes. Ele confere o lado da queda, o tempo em pé, os passos e se a bota apoiada não desliza.
+O teste em `tests/falls.cjs` repete cada ponto do corpo várias vezes. Ele confere o lado da queda, o tempo em pé, os passos e se a bota apoiada não desliza. O teste em `tests/downed.cjs` acompanha os feridos no chão dos dois lados do corpo: a posição permitida por ferimento, a mão no lugar certo, o espaço em volta e um novo tiro no meio do movimento. O teste em `tests/limbs.cjs` mede braços e pernas durante a virada e na pose: partes atravessadas, juntas torcidas, pés no ar e saltos. O teste em `tests/laststand.cjs` cuida da pistola no chão e confere que no Treino ninguém atira.
 
 Os testes repetem impactos idênticos e comparam as trajetórias da cabeça, do tronco e das mãos. Também verificam o contato das duas mãos na arma, o bloqueio por barreiras, o retorno à patrulha, o desarmamento e a queda de um personagem andando. A sequência aleatória dos testes é reproduzível. Use a variável de ambiente `IMPACTO_SEED` para mudar a sequência dos testes de física. O jogo usa a aleatoriedade normal do navegador.
 

@@ -17,7 +17,7 @@ const source = buildSync({
   bundle: true,
   format: 'cjs',
   write: false,
-  define: { IMAGES: '{}' },
+  define: require('./assets.cjs'),
 })
 const mod = {}
 new Function('module', 'require', source.outputFiles[0].text)(mod, require)
@@ -123,7 +123,13 @@ for (const side of [5, 11]) {
   hit(a, side, 2)
   assert(a.fallen && a.hp === 90)
   tick(360)
-  assert.equal(actorState(a), 'No chão')
+  // By now they may already be turning over, sitting up or on one knee.
+  assert(
+    ['No chão', 'Virando', 'Se erguendo', 'Sentado', 'Ajoelhado', 'Se arrastando'].includes(
+      actorState(a),
+    ),
+    actorState(a),
+  )
   hit(a, 1)
   assert.equal(a.hp, 54)
   assert(a.fallen && !a.collapse)
@@ -186,7 +192,8 @@ for (const subject of targets) {
 console.log('OK — recuo dos dois pés antes da queda nos dois modos')
 
 // Capture the motion on the ground for more than one full breathing
-// and bracing cycle. The hip stays put and the live colliders track the pose.
+// and bracing cycle. The hip stays put until they turn over or sit up, and the
+// live colliders track the pose.
 for (const actor of targets) {
   for (const foot of [6, 12]) {
     resetPhysics(true)
@@ -203,7 +210,7 @@ for (const actor of targets) {
       const before = f[0].g.position.clone()
       updateActors(1 / 120)
       assert(before.distanceTo(f[0].g.position) < 0.018)
-      assert(f[3].g.position.distanceTo(ground.bones[3].pos) < 1e-6)
+      if (!ground.key) assert(f[3].g.position.distanceTo(ground.bones[3].pos) < 1e-6)
       if (n > 300) {
         measures.forEach(
           (i, k) => (maxima[k] = Math.max(maxima[k], f[i].g.position.distanceTo(ground.bones[i].pos))),
@@ -265,7 +272,8 @@ for (const [human, part] of [
     tick(54)
     poses.push([0, 1, 9, 15].map((j) => a.parts[j].g.position.clone()))
     tick(part === 1 ? 340 : 224)
-    assert(a.parts[1].g.position.y < 0.61)
+    // Down for good, or in control on one knee.
+    assert(a.parts[1].g.position.y < 0.61 || (part === 6 && a.ground?.posture === 'kneel'))
     assert(a.parts.every((o) => Number.isFinite(o.g.position.x)))
   }
   const deviation = Math.max(

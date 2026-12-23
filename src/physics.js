@@ -2,8 +2,9 @@ import { startPatrol, incoming } from './patrol.js'
 import { longGun, handgun } from './longGun.js'
 import { balance } from './balance.js'
 import { captureGround, moveGround } from './ground.js'
+import { mark, kneelFits, strength, rehearse, grip, grasp } from './downed.js'
 import { weapons } from './arsenal.js'
-import { read, direct, decisive, foresee, jolt } from './stagger.js'
+import { read, direct, decisive, foresee, jolt, buckling } from './stagger.js'
 import { addMuscle, tense, relax, weaken, pull } from './muscle.js'
 import {
   takeDamage,
@@ -38,6 +39,7 @@ import {
 } from './engine.js'
 import { here, enter } from './place.js'
 import { Solver, idle } from './solver.js'
+import { enrol } from './soldier.js'
 export const sim = new C.World({ gravity: new C.Vec3(0, -9.81, 0), allowSleep: true })
 sim.solver = new Solver()
 sim.solver.iterations = 25
@@ -174,9 +176,10 @@ function register(o) {
   body.sleep()
   return o
 }
-// `bare` leaves out everything that is drawn.
-function dummy(x, z, turn, id, { colors, bare } = {}) {
-  let target = { id, colors, bare, fallen: false, parts: [] }
+// `bare` leaves out everything that is drawn. A `soldier` has a skin instead
+// of clothes, and no hat: the helmet is part of the head.
+function dummy(x, z, turn, id, { bare, soldier } = {}) {
+  let target = { id, bare, fallen: false, parts: [] }
   everyone.push(target)
   const rot = new T.Quaternion().setFromAxisAngle(v(0, 1, 0), turn)
   target.rot = rot
@@ -189,7 +192,7 @@ function dummy(x, z, turn, id, { colors, bare } = {}) {
     const g = group(world)
     g.position.copy(pos(X, Y, Z))
     g.quaternion.copy(rot).multiply(new T.Quaternion().setFromEuler(new T.Euler(pitch, 0, tilt)))
-    if (!bare) sculpt(g)
+    if (!bare && !soldier) sculpt(g)
     return register({ name, g: cast(batch(g)), w, h, d, mass, target })
   }
   const head = segment('Cabeça', 0, 1.684, 0.028, 0.202, 0.255, 0.218, 4.7, (g) => {
@@ -425,7 +428,7 @@ function dummy(x, z, turn, id, { colors, bare } = {}) {
   target.home = target.parts.map((o) =>
     o.g.position.clone().sub(target.origin).applyQuaternion(target.inv),
   )
-  const hat = !bare && headwear(id, colors)
+  const hat = !bare && !soldier && headwear(id)
   if (hat) {
     target.hat = hat
     hat.owner = target
@@ -442,6 +445,7 @@ function dummy(x, z, turn, id, { colors, bare } = {}) {
     })
     lookup.set(hat.g, hat)
   }
+  if (soldier) enrol(target)
   prepareWardrobe(target)
   for (const o of target.parts)
     o.uniform.traverse((m) => {
@@ -453,16 +457,18 @@ function dummy(x, z, turn, id, { colors, bare } = {}) {
 // hands. On release it becomes a separate rigid body with a central pivot.
 let pistol = null
 function weaponProp(a, small = false) {
-  const pump = a.id === 1 && !small
+  const pump = a.id === 1 && !small,
+    // Only the player has one.
+    sniper = a.id === 3 && !small
   const offset = small ? v(0, 0.04, -0.07) : v(0, 0.042, pump ? -0.179 : -0.122)
   const g = new T.Group()
   const model = small ? (pistol ??= handgun()).clone() : longGun(pump)
   model.position.copy(offset).negate()
   g.add(model)
-  const d = small ? 0.21 : pump ? 1.005 : 0.898
+  const d = small ? 0.21 : sniper ? 1.16 : pump ? 1.005 : 0.898
   const prop = {
     carrier: a,
-    name: small ? 'Pistola' : pump ? 'Escopeta' : 'Carabina',
+    name: small ? 'Pistola' : sniper ? 'Sniper' : pump ? 'Escopeta' : 'Fuzil',
     small,
     g: cast(g),
     offset,
@@ -509,21 +515,38 @@ export function drawSidearm(a) {
   a.dropped = a.weapon
   a.weapon = a.sidearm ??= weaponProp(a, true)
   // The right one (-1) unless that arm is wounded.
-  a.weapon.side = a.arm === -1 ? 1 : -1
+  a.weapon.side = a.arm === -1 || a.hurt.armL ? 1 : -1
   a.weapon.sh.visible = false
   a.weapon.g.visible = false
   world.add(a.weapon.g)
 }
+// Opens the hand of someone who is down. Still at the belt, it stays there.
+export function letGo(a, direction = v(0, 0, 1).applyQuaternion(a.rot), factor = 0.3) {
+  const { hold } = a
+  a.hold = null
+  if (hold?.draw > 0.4) dropWeapon(a, direction, factor, false)
+}
+// On the way down the long weapon stays behind, also when the balance was
+// lost long after the shot. A pistol goes along in a firm hand.
+function keepGrip(a, direction, factor) {
+  if (!a.patrol || a.weapon.loose) return
+  if (!a.weapon.small || !a.hp) return dropWeapon(a, direction, factor, false)
+  a.hold = grip(a, a.patrol.draw ?? 1)
+  a.hold.turn.copy(a.weapon.g.quaternion)
+  a.hold.aim = a.patrol.aim || 0
+}
 const ARMS = [7, 8, 9, 13, 14, 15]
+// Whether that bone belongs to the arm with the pistol.
+const holds = (a, { rigIndex: i }) => ARMS.includes(i) && (i < 10 ? -1 : 1) === gripSide(a)
 // What makes an attacker let go: a solid hit on an arm that holds the weapon,
 // or a grave wound high on the body. The training people drop it on any arm.
 function losesGrip(a, o, shot) {
-  if (a.collapse) return true
+  if (a.collapse) return !a.hp || !a.weapon.small || holds(a, o) || a.temper.grit < 0.35
   if (!a.patrol?.brain) return a.kind === 'arm'
   const i = o.rigIndex
   if (!ARMS.includes(i)) return i < 2 && (a.hp <= 15 || (a.hp <= 29 && Math.abs(shot.x) > 0.45))
   // One hand is enough for the pistol.
-  if (a.weapon.small && (i < 10 ? -1 : 1) !== gripSide(a)) return false
+  if (a.weapon.small && !holds(a, o)) return false
   return shot.edge < 0.85
 }
 // A bullet on the weapon itself, with nobody behind that point.
@@ -555,7 +578,10 @@ export function initPhysics(onLand) {
   dummy(-1.93, -2.93, 0.39, 1)
   dummy(2.218, -1.71, -0.49, 2)
   everyone.forEach(sideline)
+  // At the belt from the start, so nothing is made in the middle of a fall.
+  for (const a of everyone.slice(0, CAST)) belongings(a)
   moveTo(here, true)
+  rehearse(targets[0], roomFor)
 }
 // Keeps the joints of someone who is not in the scene yet.
 function sideline(a) {
@@ -591,6 +617,7 @@ function present(a, here) {
     }
     o.sh.visible = here
   }
+  if (a.skin) here ? world.add(a.skin) : a.skin.removeFromParent()
   if (here) a.links.forEach((c) => sim.addConstraint(c))
   else a.links.forEach((c) => sim.removeConstraint(c))
 }
@@ -669,6 +696,7 @@ export function resetPhysics(human = false, armed = false) {
 function stand(t, human) {
   relax(t)
   t.tip = t.landed = 0
+  fasten(t)
   resetActor(t, human)
   putAway(t.weapon)
   if (t.dropped) {
@@ -737,19 +765,17 @@ export function dismiss(a) {
   targets.splice(i, 1)
   bodies = bodies.filter((o) => o.target !== a)
 }
-// Those who only come to the yard: the first three also stand in the
-// warehouse, the others are made the first time they are needed.
-const OUTFITS = [
-  { id: 0, colors: { top: 0x5a6b46, trim: 0x39452c, pants: 0x4a4238, skin: 0x8d5a3b, hair: 0x1d1613 } },
-  { id: 2, colors: { top: 0x8c3b34, trim: 0x2f3d4d, pants: 0x3b3a36, skin: 0xd09a72, hair: 0x6b4a2c } },
-  { id: 1, colors: { top: 0x54607a, trim: 0x2b3242, pants: 0x2f3236, skin: 0xc08a63, hair: 0x2a1f1a } },
-]
+// Those who only come to the yard, made the first time someone goes there.
+// The number decides the weapon, the stance and the face.
+const RANKS = [0, 1, 2, 0, 2, 1]
+const soldiers = []
 export function squadOf(n) {
-  while (everyone.length < n) {
-    const { id, colors } = OUTFITS[(everyone.length - CAST) % OUTFITS.length]
-    offstage(sideline(dummy(0, 0, 0, id, { colors })))
+  while (soldiers.length < n) {
+    const a = dummy(0, 0, 0, RANKS[soldiers.length % RANKS.length], { soldier: true })
+    everyone.pop()
+    soldiers.push(offstage(sideline(a)))
   }
-  return everyone.slice(0, n)
+  return soldiers.slice(0, n)
 }
 function offstage(a) {
   for (const o of a.parts) {
@@ -764,9 +790,8 @@ function offstage(a) {
 // Someone wounded on the ground runs out of strength.
 export function expire(a) {
   a.hp = 0
-  if (!a.ground) return
-  a.ground = null
-  activate(a)
+  letGo(a)
+  if (a.ground) giveWay(a)
 }
 // Bodies that are in the way go into the floor.
 export function sinkInto(a, depth) {
@@ -787,9 +812,11 @@ function standIn() {
   const a = offstage(sideline(dummy(0, 0, 0, 0, { bare: true })))
   everyone.splice(everyone.indexOf(a), 1)
   // By number of the weapon. The pistol stays in the hand.
-  a.kit = [null, a.weapon, weaponProp({ id: 1 })]
-  a.kit[2].carrier = a
-  a.kit[2].sh.visible = false
+  a.kit = [null, a.weapon, weaponProp({ id: 1 }), weaponProp({ id: 3 })]
+  for (const prop of a.kit.slice(2)) {
+    prop.carrier = a
+    prop.sh.visible = false
+  }
   return a
 }
 // What someone wears and carries, the pistol included, and what falls from the
@@ -797,11 +824,12 @@ function standIn() {
 export function belongings(a) {
   a.sidearm ??= weaponProp(a, true)
   a.sidearm.sh.visible = false
-  return [...a.parts, a.weapon, a.sidearm, a.hat].filter(Boolean).map((o) => o.g)
+  const things = [...a.parts, a.weapon, a.sidearm, a.hat].filter(Boolean).map((o) => o.g)
+  return a.skin ? [...things, a.skin] : things
 }
 export function spareKit() {
   double ??= standIn()
-  return [double.kit[1].g, double.kit[2].g]
+  return double.kit.slice(1).map((prop) => prop.g)
 }
 export function dismissPlayer() {
   if (double) dismiss(double)
@@ -824,6 +852,12 @@ export function dropPlayer({ at, yaw, duck, pace, held, hit, direction }) {
     a.weapon.loose = false
     g.quaternion.copy(held.turn)
     g.position.copy(offset).applyQuaternion(held.turn).add(held.at)
+    // The one with the player's own parts, which goes back to the hands later.
+    g.children[0].visible = !held.model
+    if (held.model) {
+      held.model.position.copy(offset).negate()
+      g.add(held.model)
+    }
     world.add(g)
   } else a.weapon.sh.visible = false
   // The part of the body closest to where the bullet passed.
@@ -843,8 +877,10 @@ export function updateActors(dt) {
   for (const a of targets) {
     if (!a.human) continue
     a.gravity = Math.abs(sim.gravity.y)
-    if (a.ground && a.hp > 0 && dt > 0) moveGround(a, dt)
-    else if (!a.fallen) {
+    if (a.ground && a.hp > 0 && dt > 0) {
+      moveGround(a, dt)
+      if (a.hold) grasp(a, dt)
+    } else if (!a.fallen) {
       animateActor(a, dt)
       if (a.sway?.over) topple(a)
     } else continue
@@ -873,6 +909,67 @@ function activate(a) {
     }
   }
 }
+// Is there space for this pose? Compares every bone with what stands around
+// and with whoever else is lying there.
+const GIRTH = 0.075
+function roomFor(a, pos) {
+  const inside = ({ aabb, aabbNeedsUpdate }, p) =>
+    p.x > aabb.lowerBound.x - GIRTH &&
+    p.x < aabb.upperBound.x + GIRTH &&
+    p.y > aabb.lowerBound.y - GIRTH &&
+    p.y < aabb.upperBound.y + GIRTH &&
+    p.z > aabb.lowerBound.z - GIRTH &&
+    p.z < aabb.upperBound.z + GIRTH
+  for (const body of [...(here.bodies || []), ...[...here.barricades, ...here.movables].map((o) => o.body)]) {
+    if (!body?.world) continue
+    if (body.aabbNeedsUpdate) body.updateAABB()
+    if (pos.some((p) => inside(body, p))) return false
+  }
+  for (const b of targets) {
+    if (b === a) continue
+    for (const i of [0, 1, 3, 5, 11])
+      if (pos.some((p) => p.distanceTo(b.parts[i].g.position) < 0.24)) return false
+  }
+  return true
+}
+// Sitting or kneeling bends some joints further than a falling body may. When
+// the ragdoll takes over, those limits start where the pose is and close in.
+function loosen(a) {
+  fasten(a)
+  for (const c of sim.constraints) {
+    if (c.bodyB.actor !== a || !c.twistEquation) continue
+    c.update()
+    // Every update copies these limits to the equations.
+    for (const [eq, key] of [
+      [c.coneEquation, 'angle'],
+      [c.twistEquation, 'twistAngle'],
+    ]) {
+      const now = Math.acos(clamp(eq.axisA.dot(eq.axisB), -1, 1))
+      if (now <= c[key]) continue
+      a.loose.push({ c, key, limit: c[key] })
+      c[key] = now + 0.02
+    }
+  }
+}
+function tighten(a, dt) {
+  if (!a.loose?.length) return
+  for (const l of a.loose) l.c[l.key] = Math.max(l.limit, l.c[l.key] - 2.2 * dt)
+  a.loose = a.loose.filter((l) => l.c[l.key] > l.limit)
+}
+function fasten(a) {
+  for (const l of a.loose || []) l.c[l.key] = l.limit
+  a.loose = []
+}
+// Back to the ragdoll from a posture on the floor. Whoever still has strength
+// doesn't go limp at once.
+function giveWay(a) {
+  const { posture } = a.ground
+  a.ground = null
+  activate(a)
+  loosen(a)
+  if (!a.hp || (posture !== 'kneel' && posture !== 'sit')) return
+  tense(a, { ...buckling(a), roll: 0 })
+}
 // Still alive, but the last step didn't reach far enough.
 function topple(a) {
   const { side, speed, weak } = a.sway
@@ -887,10 +984,10 @@ function topple(a) {
     factor: 0.4,
   }
 }
-function supportGround(a) {
+function supportGround(a, direct) {
   relax(a)
   a.tip = 0
-  captureGround(a, sim.constraints)
+  captureGround(a, sim.constraints, roomFor, direct)
   for (const { body: b } of a.parts) {
     b.type = C.Body.STATIC
     b.invMass = 0
@@ -899,10 +996,11 @@ function supportGround(a) {
   sim.broadphase.dirty = true
 }
 function release(a) {
-  const { knee, impulses, direction, factor, plan } = a.collapse
+  const { knee, impulses, direction, factor, plan, sit = 0 } = a.collapse
   if (knee || factor >= 0.65 || impulses.length > 1) loseHat(a, direction, factor)
   const stepped = !!a.sway
   a.collapse = a.sway = null
+  keepGrip(a, direction, factor)
   activate(a)
   tense(a, plan)
   const chest = a.parts[1].body
@@ -915,7 +1013,9 @@ function release(a) {
   if (!stepped) for (const { body } of a.parts) body.velocity.vadd(drift, body.velocity)
   if (knee) {
     // The torso continues across the yielding leg as support shifts.
-    const unbalance = pelvis.vectorToWorldFrame(V(response.side, 0, (response.forward - 0.8) * 1.45))
+    const unbalance = pelvis.vectorToWorldFrame(
+      V(response.side, 0, (response.forward - 0.8) * 1.45 - 1.1 * sit),
+    )
     chest.applyImpulse(unbalance.scale(6.4), V(0, 0.12, 0))
     pelvis.applyImpulse(unbalance.scale(3.2))
   }
@@ -923,6 +1023,13 @@ function release(a) {
     body.applyImpulse(impulse.scale(plan.punch), body.vectorToWorldFrame(local))
     limitSpin(body)
   }
+}
+// A strong character with a light wound goes down on one knee in control.
+function kneelDown(a) {
+  loseHat(a, a.collapse.direction, a.collapse.factor * 0.6)
+  keepGrip(a, a.collapse.direction, a.collapse.factor * 0.6)
+  a.collapse = a.sway = null
+  supportGround(a, 'kneel')
 }
 function limitSpin(b) {
   if (b.angularVelocity.lengthSquared() > 196) {
@@ -955,9 +1062,15 @@ export function stepPhysics(dt) {
     animateActor(a, dt)
     for (const o of a.parts) sync(o)
     sim.broadphase.dirty = true
-    if (a.since >= a.collapse.duration || a.sway?.over) release(a)
+    if (a.since >= a.collapse.duration || a.sway?.over) {
+      if (a.collapse.kneel && kneelFits(a, roomFor)) kneelDown(a)
+      else release(a)
+    }
   }
-  for (const a of targets) pull(a, dt)
+  for (const a of targets) {
+    pull(a, dt)
+    tighten(a, dt)
+  }
   sim.step(dt)
   // Sleep a grounded, quiet articulated body as a unit. Per-bone sleep
   // alone can pin a limb while its neighbours still correct the joint.
@@ -997,6 +1110,13 @@ export function stepPhysics(dt) {
       sync(hat)
     }
   for (let o of bodies) if (o.body.type === C.Body.DYNAMIC) sync(o)
+  // Rolling over with the pistol in the hand.
+  for (const a of targets)
+    if (a.hold && !a.ground && !a.collapse) {
+      a.hold.aim *= Math.exp(-dt * 6)
+      a.hold.level *= Math.exp(-dt * 6)
+      grasp(a, dt)
+    }
   for (const a of targets) {
     if (!a.human || !a.fallen || !a.hp || a.collapse || a.ground) continue
     const chest = a.parts[1].body,
@@ -1010,7 +1130,9 @@ export function stepPhysics(dt) {
       sim.contacts.some(
         (c) => (c.bi.actor === a && c.bj.actor !== a) || (c.bj.actor === a && c.bi.actor !== a),
       )
-    a.floorTime = low && stable && supported ? a.floorTime + dt : 0
+    // Propped against a wall or a crate they never get as low as that.
+    a.leant = !low && hip.position.y < 0.75 && stable && supported ? a.leant + dt : 0
+    a.floorTime = (low || a.leant > 0.6) && stable && supported ? a.floorTime + dt : 0
     if (a.floorTime >= 0.17 || a.parts.every((p) => p.body.sleepState === C.Body.SLEEPING))
       supportGround(a)
   }
@@ -1110,8 +1232,12 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
   const target = o.target,
     b = o.body
   if (o.carrier) {
-    if (!o.loose && o.carrier.patrol?.brain) jar(o.carrier, hit.point, direction, factor)
-    else if (!o.loose) dropWeapon(o.carrier, direction, factor, true)
+    if (!o.loose && o.carrier.patrol?.brain && !o.carrier.fallen)
+      jar(o.carrier, hit.point, direction, factor)
+    else if (!o.loose) {
+      o.carrier.hold = null
+      dropWeapon(o.carrier, direction, factor, true)
+    }
     else {
       b.wakeUp()
       b.applyImpulse(cv(direction).scale(2 * factor), cv(hit.point).vsub(b.position))
@@ -1133,6 +1259,7 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
   const first = target && !target.fallen
   const shot = target?.human ? read(o, hit, direction) : null,
     fatal = !!shot && decisive(o, shot, gun, central)
+  if (target?.human) mark(target, o, shot, sim.time)
   if (first && target.human) {
     target.alert = 8
     const load = gun.legLoad * (central ? 1 : 0.5)
@@ -1145,15 +1272,24 @@ export function applyHit(hit, direction, factor, damage = 37, gun = weapons[0], 
     target.collapse.impulses = []
     target.collapse.direction = direction.clone()
     target.collapse.factor = factor
+    // One foot gone and nothing else. Not everyone falls flat.
+    const slow = target.parts[3].momentum.length() < 0.9 && !target.pace
+    target.collapse.kneel =
+      target.hp > 0 &&
+      ['foot', 'ankle', 'thigh'].includes(target.sore.spot) &&
+      slow &&
+      !(target.hurt.legL && target.hurt.legR) &&
+      !target.collapse.sit &&
+      strength(target) > 0.6 &&
+      target.temper.grit > (target.sore.spot === 'thigh' ? 0.75 : 0.42)
   } else if (target?.human && target.hp > 0) {
     // A downed NPC may still have health. Each pellet transfers damage
     // once, without restarting the collapse or standing the actor up.
     takeDamage(target, o, damage, fatal)
     target.floorTime = target.landed = 0
-    if (target.ground) {
-      target.ground = null
-      activate(target)
-    }
+    if (target.hold && (!target.hp || strength(target) < 0.3 || holds(target, o)))
+      letGo(target, direction, factor)
+    if (target.ground) giveWay(target)
   }
   if (target?.collapse) {
     // Keep the hit in bone coordinates while the last support step plays.

@@ -6,7 +6,7 @@ const { outputFiles } = buildSync({
   stdin: {
     contents: `
       export { human, headwear } from './people.js'
-      export { createPlayer } from './player.js'
+      export { createPlayer, models } from './player.js'
       export { hero } from './engine.js'
     `,
     resolveDir: require('node:path').resolve('src'),
@@ -15,11 +15,11 @@ const { outputFiles } = buildSync({
   bundle: true,
   format: 'cjs',
   write: false,
-  define: { IMAGES: '{}' },
+  define: require('./assets.cjs'),
 })
 const mod = {}
 new Function('module', 'require', outputFiles[0].text)(mod, require)
-const { human, headwear, createPlayer, hero } = mod.exports
+const { human, headwear, createPlayer, models, hero } = mod.exports
 
 function measure(groups) {
   let triangles = 0,
@@ -45,8 +45,11 @@ for (const id of [0, 1, 2]) {
 }
 const people = measure(npcs)
 createPlayer()
-const player = measure([hero])
+const player = measure([hero]),
+  sniper = measure([models[3].g])
 console.log('Três NPCs com acessórios', people, 'Jogador com todas as armas', player)
 // Before the visual update, with the same clothing and equipment slots.
 assert(people.triangles < 77044 && people.meshes <= 118)
-assert(player.triangles < 98792 && player.meshes <= 92)
+// The sniper came later and is counted apart.
+assert(player.triangles - sniper.triangles < 98792 && player.meshes - sniper.meshes <= 92)
+assert(sniper.triangles < 12000 && sniper.meshes <= 8)

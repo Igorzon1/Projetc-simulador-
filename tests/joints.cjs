@@ -5,7 +5,7 @@ const { buildSync } = require('esbuild'),
   assert = require('node:assert/strict')
 const build = buildSync({
   entryPoints: ['src/physics.js'],
-  define: { IMAGES: '{}' },
+  define: require('./assets.cjs'),
   platform: 'node',
   bundle: true,
   format: 'cjs',
