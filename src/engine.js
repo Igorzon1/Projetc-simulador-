@@ -62,6 +62,7 @@ export const ready = Promise.all(
       }),
   ),
 )
+maps.gunmetal = maps.steel
 const shadowSize = 1536
 function depthMap() {
   const map = new T.WebGLRenderTarget(shadowSize, shadowSize)
@@ -198,6 +199,10 @@ void main(){
  vec4 al=texture2D(tex,U);
 #ifdef CUTOUT
  if(al.a<.23)discard;
+#endif
+#ifdef CLEAN
+ // The steel of the scenery without its rust, for what someone looks after.
+ al.rgb=vec3(.97,1.,1.03)*mix(.45,dot(al.rgb,vec3(.3,.4,.3)),.4);
 #endif
  vec3 eye=normalize(cameraPosition-P);
  float dist=distance(cameraPosition,P);
@@ -340,7 +345,7 @@ export function mat(color, map = 'white', s = 1, mode = 0, polish = 0.16, repeat
     fragmentShader,
     // Only the painted signs and marks have holes. A shader that can discard
     // makes the video card paint what is hidden behind other things.
-    defines: typeof map === 'string' ? {} : { CUTOUT: 1 },
+    defines: map === 'gunmetal' ? { CLEAN: 1 } : typeof map === 'string' ? {} : { CUTOUT: 1 },
   })
   material.userData.surface = typeof map === 'string' ? map : 'decal'
   mats.set(id, material)
@@ -550,6 +555,21 @@ export function render(shadow = true) {
   renderer.clear()
   renderer.render(world, camera)
   renderer.render(sceneFX, camera)
+}
+// The bench of the arsenal. Its light doesn't change with the place: no
+// shadows, and the sun behind whoever is looking.
+const NOWHERE = new T.Matrix4().makeScale(0, 0, 0).setPosition(9, 9, 0),
+  BENCH_SUN = v(-0.32, 0.72, -0.72).normalize()
+export function renderBench(scene, eye) {
+  const { sm, sunDir, outside, burst } = uniforms,
+    before = [sm.value, sunDir.value, outside.value]
+  sm.value = NOWHERE
+  sunDir.value = BENCH_SUN
+  outside.value = burst.value = 0
+  renderer.setClearColor(0x15191c)
+  renderer.clear()
+  renderer.render(scene, eye)
+  ;[sm.value, sunDir.value, outside.value] = before
 }
 // Scenery that never moves: its place in the world is worked out only once.
 export function fix(g) {

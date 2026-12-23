@@ -507,6 +507,17 @@ export function muzzleFlash(at, dir, size = 1) {
       },
     )
 }
+// A thread of smoke from a barrel that is too hot.
+export function fume(at, amount) {
+  puff(at, v(0, 0.32 + rnd() * 0.2, 0).add(around(0.12)), {
+    size: 0.03,
+    grow: 6,
+    life: 0.9 + rnd() * 0.8,
+    drag: 0.9,
+    color: GREY,
+    alpha: 0.06 + 0.1 * amount,
+  })
+}
 // What the attackers hit when they miss.
 export function impact({ point, normal, object, obj }) {
   const surface = object.material.userData.surface
@@ -751,6 +762,26 @@ export function sound(type, strength = 1, near = 1, side = 0) {
     pulse(960, 120, 0.86, 0.5, 0.04, true)
     pulse(3500, 360, 0.48, 0.18, 0.104, true)
     pulse(3155, 127, 0.69, 0.11, 0.199, true)
+  } else if (type === 'sniper') {
+    pulse(120, 24, 0.7, 0.8)
+    pulse(13500, 190, 0.5, 0.9, 0, true)
+    pulse(1250, 95, 1.3, 0.62, 0.03, true)
+    pulse(2900, 210, 0.9, 0.2, 0.17, true)
+    pulse(1700, 120, 1.1, 0.13, 0.34, true)
+  } else if (type === 'hush') {
+    // The bigger the round, the lower and longer the cough.
+    const low = 1 / (0.6 + 0.4 * strength)
+    pulse(170 * low, 60, 0.13, 0.2 * strength)
+    pulse(2300 * low, 240, 0.15 + 0.05 * strength, 0.24, 0, true)
+    pulse(5200, 2400, 0.045, 0.07, 0.035, true)
+  } else if (type === 'rack') {
+    pulse(5060, 520, 0.15, 0.2, 0.36, true)
+    pulse(2650, 340, 0.15, 0.18, 0.56, true)
+    pulse(310, 190, 0.07, 0.08, 0.57)
+  } else if (type === 'part') {
+    pulse(2900, 900, 0.07, 0.2, 0, true)
+    pulse(520, 300, 0.06, 0.12, 0.05)
+    pulse(3600, 1500, 0.06, 0.16, 0.09, true)
   } else if (type === 'brass') {
     pulse(3251, 3141, 0.15, 0.026)
     pulse(4400, 3910, 0.1, 0.013, 0.083)

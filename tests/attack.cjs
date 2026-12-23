@@ -161,9 +161,12 @@ const wait = (seconds, done) => {
   return false
 }
 const ready = (a) => a.patrol?.kit && a.patrol.inside && !a.fallen && !a.sway && !a.weapon.loose
-const hitPart = (a, i, damage = 12) => {
-  const { position } = a.parts[i].g
+// `off` moves the line of fire away from the middle of the bone.
+const hitPart = (a, i, off = 0, damage = 12) => {
+  const position = a.parts[i].g.position.clone()
   const dir = position.clone().sub(me.at).normalize()
+  const along = v(0, 1, 0).applyQuaternion(a.parts[i].g.quaternion)
+  position.addScaledVector(along.cross(dir).normalize(), off)
   m.applyHit({ obj: a.parts[i], point: position.clone(), normal: dir.clone().negate() }, dir, 1, damage)
 }
 let middle = 0,
@@ -204,9 +207,14 @@ armed.hp = 100
 hitPart(armed, 8)
 assert(long.loose && !armed.fallen, 'o tiro no braço não derrubou a arma')
 assert(
-  wait(9, () => armed.weapon.small && armed.patrol.draw === 1),
+  wait(9, () => armed.weapon.small),
   'não sacou a pistola',
 )
+// The right arm is the good one. The left hand draws and aims much slower.
+let drawing = 0
+wait(4, () => (drawing += Number(!armed.patrol.recovering)) && armed.patrol.draw === 1)
+assert(drawing > 180, 'a mão ruim sacou rápido demais: ' + drawing)
+assert(m.unsteady(armed) > 2, 'a mão ruim atira bem demais')
 assert(armed.dropped === long && long.g.position.y < 0.4, 'a arma longa não ficou no chão')
 assert(armed.weapon.g.visible)
 // Held by the good arm, right in the palm.
@@ -247,7 +255,31 @@ assert(!early.weapon.g.visible, 'a pistola apareceu antes da hora')
 early.hp = 100
 hitPart(early, 14)
 assert(early.weapon.loose && early.weapon.g.visible, 'pistola caída invisível')
+// Through the left arm, the pistol stays in the good hand. Even a graze can
+// cost someone their balance. Then it takes another one to check.
+let lucky,
+  tries = 0
+do {
+  assert(tries++ < 6)
+  assert(wait(30, () => crew().some((a) => ready(a) && !a.weapon.small && a.hp === 100)))
+  lucky = crew().find((a) => ready(a) && !a.weapon.small && a.hp === 100)
+  // A graze hurts but doesn't open the hand.
+  hitPart(lucky, 13, 0.064)
+  assert(!lucky.weapon.loose && !lucky.weapon.small && lucky.hp < 100, 'raspão no braço desarmou')
+  assert(m.unsteady(lucky) > 1.3 && m.unsteady(lucky) < 2)
+  wait(6, () => !lucky.sway)
+  if (lucky.fallen) continue
+  lucky.hp = 100
+  hitPart(lucky, 14)
+  assert(lucky.weapon.loose, 'o tiro firme no braço esquerdo não desarmou')
+  wait(9, () => lucky.weapon.small || lucky.fallen)
+} while (lucky.fallen)
+let quick = 0
+wait(4, () => (quick += Number(!lucky.patrol.recovering)) && lucky.patrol.draw === 1)
+assert(m.gripSide(lucky) === -1 && quick < 125, 'saque com a mão boa: ' + quick)
+assert(m.unsteady(lucky) < 1.3)
 console.log('OK — tiro no meio fere sem desarmar; no braço, a pistola entra em ação')
+console.log('OK — com o braço bom ferido, saca devagar e erra mais; com o outro, quase nada muda')
 
 // 6. Nobody keeps swaying for good against a crate. In this one the hips
 // could not get back over the boots, and the recovery never ended.

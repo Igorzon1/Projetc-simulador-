@@ -37,12 +37,20 @@ export function read(o, hit, direction) {
     y = pass.y / (o.h * 0.5),
     z = pass.z / (o.d * 0.5)
   const volume = o.rigIndex === 0 && o.uniform?.headVolume
-  return { at, way, x, y, z, edge: Math.hypot(x, y, z), span: volume ? headSpan(volume, at, way) : null }
+  return {
+    at,
+    way,
+    x,
+    y,
+    z,
+    edge: Math.hypot(x, y, z),
+    span: volume ? headSpan(volume, at, way) : null,
+  }
 }
 // The head has a shaped volume. Other segments and the invisible player
 // stand-in keep the original centre-distance test.
 const HEAD_CONTACT = 0.08
-export const direct = (shot) => shot.span == null ? shot.edge < 0.8 : shot.span >= HEAD_CONTACT
+export const direct = (shot) => (shot.span == null ? shot.edge < 0.8 : shot.span >= HEAD_CONTACT)
 export const decisive = (o, shot, gun, central) =>
   o.rigIndex === 0 && direct(shot) && (gun.pellets === 1 || central)
 
@@ -215,19 +223,19 @@ export function foresee(a, o, shot, direction, factor, lethal) {
 }
 // The kneeling collapse of a wounded leg already exists. What was missing is
 // the rest of the body still trying to hold on while it goes down.
-export function buckling(a) {
+export function buckling(a, gives) {
   const awake = a.hp > 0 ? 1 : 0.45
   return {
     punch: 1,
     curl: 0,
-    kneel: 0,
+    kneel: awake === 1 ? gives?.kneel || 0 : 0,
     roll: a.hp > 0 ? 0 : a.leg,
-    brace: awake,
+    brace: awake * (gives?.brace ?? 1),
     tone: {
       ...every(0.42 * awake),
       neck: 0.3 * awake,
       [a.leg < 0 ? 'legL' : 'legR']: 0,
-      [a.leg < 0 ? 'legR' : 'legL']: mix(0.12, 0.5, a.temper.grit) * awake,
+      [a.leg < 0 ? 'legR' : 'legL']: mix(0.12, 0.5, a.temper.grit) * awake * (gives?.other ?? 1),
     },
     fade: mix(0.55, 1.05, a.temper.grit),
   }

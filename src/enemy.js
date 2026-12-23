@@ -4,6 +4,9 @@
 import { T, v, clamp, mix, camera, sceneFX } from './engine.js'
 import { range } from './balance.js'
 import { foot, gait, resume } from './patrol.js'
+import { offHand } from './people.js'
+import { strength } from './downed.js'
+import { canDraw, holdOut } from './lastStand.js'
 import * as nav from './nav.js'
 import { entries } from './yard.js'
 import {
@@ -11,6 +14,7 @@ import {
   arrive,
   dismiss,
   drawSidearm,
+  letGo,
   squadOf,
   belongings,
   spareKit,
@@ -73,6 +77,10 @@ export const rules = {
   tokens: 2,
   damage: 1,
   miss: 1,
+  // From the floor: how much worse they aim, and how many seconds the
+  // strongest of them lasts.
+  low: 2,
+  last: 20,
 }
 const POOL = 6
 export const squad = {
@@ -93,8 +101,10 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const bell = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15
 const fighting = () => targets.filter((a) => a.patrol?.brain && !a.fallen)
+// Also those on the floor who haven't given up. They take up a place too.
+const engaged = () => targets.filter((a) => a.patrol?.brain && !a.patrol.beaten)
 const out = { peek: 1, fire: 1, open: 1 }
-const busy = (but) => fighting().filter((a) => a !== but && out[a.patrol.mode]).length
+const busy = (but) => engaged().filter((a) => a !== but && out[a.patrol.mode]).length
 
 // `player` is read at every step: at, top, pace and alive. It also decides
 // what a bullet does to it.
@@ -265,21 +275,30 @@ function watch(a, p, dt) {
   p.look -= dt
   if (p.look <= 0) {
     p.look = 0.1
-    const eye = v(a.origin.x, 1.56 - 0.45 * p.duck, a.origin.z)
+    const eye = a.fallen
+      ? a.parts[0].g.position.clone()
+      : v(a.origin.x, 1.56 - 0.45 * p.duck, a.origin.z)
     p.sees =
       foe.alive &&
-      p.inside &&
+      (p.inside || a.fallen) &&
       (nav.sight(eye, v(foe.at.x, foe.top - 0.14, foe.at.z)) ||
         nav.sight(eye, v(foe.at.x, foe.top * 0.66, foe.at.z)))
+    // From the floor the barrel can be much lower than the eyes, and then what
+    // shows of the player may be only the head.
+    if (a.hold) {
+      const from = a.weapon.g.position
+      p.high = !nav.sight(from, v(foe.at.x, foe.top * 0.7, foe.at.z))
+      p.clear = !p.high || nav.sight(from, v(foe.at.x, foe.top - 0.14, foe.at.z))
+    }
   }
   if (p.sees) {
     squad.known.copy(foe.at)
     squad.lost = 0
   }
-  p.focus = clamp(p.focus + (p.sees && p.aim > 0.8 ? dt / 1.9 : -dt / 2.6), 0, 1)
+  p.focus = clamp(p.focus + (p.sees && p.aim > 0.8 ? dt / (offHand(a) ? 3.4 : 1.9) : -dt / 2.6), 0, 1)
   // The weapon trails behind someone who moves.
   const goal = p.sees
-    ? v(foe.at.x, foe.top * 0.7, foe.at.z)
+    ? v(foe.at.x, a.hold && p.high ? foe.top - 0.14 : foe.top * 0.7, foe.at.z)
     : v(squad.known.x, Math.min(1.12, foe.top * 0.9), squad.known.z)
   p.mark.lerp(goal, 1 - Math.exp(-dt * (p.sees ? 8 : 5)))
 }
@@ -414,15 +433,21 @@ function retreat(p) {
   p.path = p.spot.over ? [] : [v(p.spot.x, 0, p.spot.z)]
   go(p, 'cover', range(0.8, 2.1) * p.nerve)
 }
-const mateInLine = (a, p) =>
+const mateInLine = (a, p, from = a.origin) =>
   fighting().some(
     (b) =>
-      b !== a &&
-      flat(b.origin, a.origin) < flat(p.mark, a.origin) &&
-      nav.passes(a.origin, p.mark, b.origin, 0.42),
+      b !== a && flat(b.origin, from) < flat(p.mark, from) && nav.passes(from, p.mark, b.origin, 0.42),
   )
 
 const line = new T.Raycaster()
+// What a wounded arm costs. The left one only helps to hold a pistol, but the
+// other hand never learned to shoot.
+export function unsteady(a) {
+  const low = a.fallen ? rules.low : 1
+  if (offHand(a)) return 2.7 * low
+  if (!a.arm) return low
+  return low * (a.weapon.small ? 1.2 : a.arm < 0 ? 1.8 : 1.45)
+}
 function shoot(a, p) {
   const { kit } = p,
     prop = a.weapon.g
@@ -431,7 +456,7 @@ function shoot(a, p) {
     side = v(way.z, 0, -way.x).normalize(),
     up = v().crossVectors(way, side)
   // Hurried shots and moving targets make them miss.
-  const error = mix(0.05, 0.02, p.focus) * (1 + 0.13 * foe.pace) * rules.miss * (a.arm ? 1.5 : 1)
+  const error = mix(0.05, 0.02, p.focus) * (1 + 0.13 * foe.pace) * rules.miss * unsteady(a)
   const dx = bell() * error,
     dy = bell() * error * 0.7
   for (let i = 0; i < kit.pellets; i++) {
@@ -461,7 +486,7 @@ function shoot(a, p) {
   }
   p.burst--
   p.clip--
-  p.gap = kit.gap * range(0.92, 1.12)
+  p.gap = kit.gap * range(0.92, 1.12) * (offHand(a) ? 1.75 : 1) * (a.fallen ? 1.5 : 1)
   p.kick = Math.min(1.8, p.kick + kit.kick)
   muzzleFlash(tip, way, kit.pellets > 1 ? 1.3 : 1)
   sound(kit.sound, 1, ...heard(tip))
@@ -586,12 +611,12 @@ export function think(a, dt) {
   }
   p.t += dt
   p.gap -= dt
-  if (!a.weapon.loose) p.draw = Math.min(1, p.draw + dt / 0.85)
+  if (!a.weapon.loose) p.draw = Math.min(1, p.draw + dt / (offHand(a) ? 1.7 : 0.85))
   watch(a, p, dt)
   decide(a, p, dt)
   const off = move(a, p, dt)
   const aiming = !!out[p.mode] && off < 0.6 && !a.weapon.loose && p.draw === 1
-  p.aim = clamp(p.aim + dt * (aiming ? 3.1 : -4), 0, 1)
+  p.aim = clamp(p.aim + dt * (aiming ? (offHand(a) ? 1.4 : 3.1) : -4), 0, 1)
   // Down behind low cover, half down beside a wall or in the open.
   const hidden = p.mode === 'cover' && !p.path.length
   const duck = hidden
@@ -612,14 +637,105 @@ export function think(a, dt) {
   p.bob *= 1 - 0.36 * p.rush
 }
 
+// What a wound takes from the will to go on.
+const GRAVE = { chest: 0.13, belly: 0.13, legs: 0.13, head: 0.1, hip: 0.07, arm: 0.05 }
+export const will = (a) =>
+  0.55 * strength(a) +
+  0.45 * a.temper.grit -
+  (GRAVE[a.hurt.legL && a.hurt.legR ? 'legs' : a.sore?.spot] || 0)
+const NERVE = 0.29
+// Out of the fight: without life, without strength or without will.
+function beat(a, p, yields = false) {
+  p.beaten = true
+  p.mode = 'down'
+  p.aim = p.burst = 0
+  a.threat = null
+  squad.down++
+  squad.next = Math.max(squad.next, squad.time + range(1.6, 3.4))
+  onDown(a, false, yields)
+}
+function giveUp(a, p) {
+  letGo(a)
+  a.mercy = { t: 0, long: range(3.5, 6) }
+  p.last = Math.min(p.last, p.downFor + range(6, 9))
+  beat(a, p, true)
+}
+// Down with some life left. The posture comes from the wound, see downed.js.
+// From there they go on with the pistol, or they have had enough.
+function lastStand(a, p, dt) {
+  if (p.downFor == null) {
+    p.downFor = p.aim = p.burst = p.rest = 0
+    p.mode = 'down'
+    p.last = mix(0.6, 1, strength(a)) * rules.last
+    a.threat = squad.known
+  }
+  p.downFor += dt
+  p.kick *= Math.exp(-dt * 13)
+  p.scare = Math.max(0, p.scare - dt)
+  p.gap -= dt
+  if (p.beaten) {
+    if (a.hp > 0 && p.downFor > p.last) expire(a)
+    return
+  }
+  if (a.hp <= 0) return beat(a, p)
+  if (p.downFor > p.last) {
+    expire(a)
+    return beat(a, p)
+  }
+  // They look at the wound first. Some have already lost the pistol, or have
+  // no arm or no room for it.
+  const settled = a.ground?.key && !a.ground.moving
+  if (settled && p.mind == null) p.mind = will(a) < NERVE ? range(0.4, 1.6) : Infinity
+  if (settled) p.mind -= dt
+  const empty = a.hold && p.clip <= 0 && p.kick < 0.02
+  const helpless = a.hold ? a.hold.stuck : settled ? !canDraw(a) : p.downFor > 7
+  if (p.mind < 0 || empty || helpless) return giveUp(a, p)
+  watch(a, p, dt)
+  const drew = a.hold
+  const h = holdOut(a, dt, p.mark, !foe.alive || p.scare > 0)
+  if (!h) return
+  if (!drew && p.kit !== KITS.pistol) {
+    p.kit = KITS.pistol
+    p.clip = p.kit.clip
+  }
+  h.kick = p.kick
+  p.aim = h.aim
+  // Nobody holds on for as long with nothing in sight.
+  if (!p.sees) p.last -= 0.6 * dt
+  // Over what is in the way, as high as the eyes.
+  if (h.aim > 0.9 && p.sees && !p.clear) h.over = Math.min(1, h.over + 1.4 * dt)
+  if (h.aim < 0.95 || !p.sees || !p.clear || p.scare > 0) {
+    p.mode = 'down'
+    p.burst = 0
+    p.rest = Math.max(p.rest, range(0.35, 0.8))
+    return
+  }
+  p.rest -= dt
+  if (p.burst > 0) {
+    if (p.gap > 0) return
+    if (!mateInLine(a, p, a.weapon.g.position)) shoot(a, p)
+    // With one of their own in the way, another time.
+    else p.burst = 0
+    if (p.burst > 0) return
+    p.mode = 'down'
+    p.rest = range(1.9, 3.6)
+  } else if (p.rest <= (busy(a) < rules.tokens ? 0 : -2.4)) {
+    p.mode = 'fire'
+    p.burst = Math.round(range(0.6, 2.4))
+    p.gap = 0
+  }
+}
+
 // The player pulled the trigger. Everyone hears it, and those who feel it
 // pass close by get back down.
-export function shotHeard(from, dir) {
+// `loud` is how far the shot gives the player away. With a silencer only those
+// nearby know, but a bullet that goes past the head scares them all the same.
+export function shotHeard(from, dir, loud = Infinity) {
   if (!squad.active) return
-  squad.known.copy(foe.at)
-  for (const a of fighting()) {
+  if (engaged().some((a) => flat(a.origin, foe.at) < loud)) squad.known.copy(foe.at)
+  for (const a of engaged()) {
     const p = a.patrol,
-      to = a.origin.clone().setY(1.3).sub(from),
+      to = (a.fallen ? a.parts[1].g.position.clone() : a.origin.clone().setY(1.3)).sub(from),
       along = to.dot(dir)
     if (along < 0) continue
     const miss = to.addScaledVector(dir, -along).length()
@@ -636,10 +752,15 @@ function reinforce() {
   const absent = pool.filter((a) => !targets.includes(a))
   if (!absent.length) {
     // The oldest body makes room, if nobody is looking at it.
-    const bodies = pool.filter((a) => a.fallen).sort((a, b) => b.patrol.downFor - a.patrol.downFor)
+    const bodies = pool
+      .filter((a) => a.patrol.beaten)
+      .sort((a, b) => b.patrol.downFor - a.patrol.downFor)
     const old = bodies.find((a) => a.patrol.downFor > 5 && !seen(a.parts[1].g.position))
     if (old) dismiss(old)
-    else if (bodies[0]?.patrol.downFor > 11) bodies[0].patrol.sinking = 0
+    else {
+      const last = bodies.find((a) => a.hp <= 0 && a.patrol.downFor > 11)
+      if (last) last.patrol.sinking ??= 0
+    }
     return false
   }
   const ways = entries
@@ -670,18 +791,11 @@ export function stepSquad(dt) {
       continue
     }
     if (!a.fallen) continue
-    if (p.downFor == null) {
-      p.downFor = 0
-      squad.down++
-      squad.next = Math.max(squad.next, squad.time + range(1.6, 3.4))
-      onDown(a, false)
-    }
-    p.downFor += dt
+    lastStand(a, p, dt)
     if (!p.pooled && a.hp === 0 && p.downFor > 1.6 && a.parts[1].g.position.y < 0.5) {
       p.pooled = true
       pool(a.parts[1].g.position)
     }
-    if (a.hp > 0 && p.downFor > 9) expire(a)
     if (p.sinking != null) {
       p.sinking += dt
       sinkInto(a, dt * 0.45)
@@ -690,5 +804,5 @@ export function stepSquad(dt) {
   }
   if (!foe.alive || squad.time < squad.next) return
   const wanted = Math.min(rules.most, 2 + Math.floor(squad.down / 3))
-  if (fighting().length < wanted) squad.next = squad.time + (reinforce() ? range(0.7, 1.6) : 0.4)
+  if (engaged().length < wanted) squad.next = squad.time + (reinforce() ? range(0.7, 1.6) : 0.4)
 }

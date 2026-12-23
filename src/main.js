@@ -53,6 +53,16 @@ import { createPacer, pace, LEVELS } from './quality.js'
 import { showMenu, initMenu, menuOpen, describeMode, MODES } from './menu.js'
 import { orbit, facing, resetShoulder } from './shoulder.js'
 import {
+  sights,
+  stepSights,
+  restSights,
+  kickSights,
+  pullDown,
+  within,
+  pellet,
+  radius,
+} from './sights.js'
+import {
   land,
   enableSound,
   toggleSound,
@@ -67,10 +77,20 @@ import {
   glow,
   dim,
   samples,
+  fume,
 } from './effects.js'
 
-import { weapons } from './arsenal.js'
+import { weapons, fade, hot } from './arsenal.js'
+import {
+  bag,
+  initWorkshop,
+  openWorkshop,
+  closeWorkshop,
+  drawWorkshop,
+  workshopOpen,
+} from './workshop.js'
 import { actorState } from './people.js'
+import { trainees } from './lastStand.js'
 const $ = (id) => document.getElementById(id)
 const game = $('game'),
   aim = $('aim'),
@@ -124,7 +144,9 @@ let hangar,
   held = false,
   firePointer = null,
   pointer = null
-const magazines = weapons.map((g) => g.capacity)
+const magazines = weapons.map((g) => g.capacity),
+  // How hot each barrel is, from 0 to 1.
+  heats = weapons.map(() => 0)
 weapons[0].icon = document.querySelector('.pistol').innerHTML
 const eyes = v(),
   look = { free: false, pitch: 0, yaw: 0, fov: 1, distance: 2.6 }
@@ -140,7 +162,8 @@ const WALK = 2.7,
   READY_LOW = 0.17
 const stance = { yaw: 0, pitch: 0 },
   pivot = v(),
-  target = v()
+  target = v(),
+  sway = new T.Vector2()
 let aimed = 0,
   raise = 0,
   queued = false,
@@ -156,7 +179,15 @@ let aimed = 0,
   // The attack only runs after "Jogar". `fall` is the player going down.
   fighting = false,
   fall = null,
-  flinch = 0
+  flinch = 0,
+  // What is left of changing the weapon, in seconds. `rush` is how fast the
+  // player was running when the weapon started to come up.
+  swap = 0,
+  rush = 0,
+  rising = false,
+  // From 0 to 1 as the eye gets to the scope.
+  lens = 0,
+  fumes = 0
 me.at = player
 // `lockWorks` is null until the browser answers the first request.
 let locked = false,
@@ -169,7 +200,8 @@ const oneDecimal = (x) => x.toFixed(1).replace('.', ',')
 const finger = matchMedia('(pointer: coarse)')
 // Under attack nothing moves until the mouse is back on the camera.
 const unready = () => fighting && !fall && !menuOpen() && !steering() && !finger.matches
-const pausedGame = () => paused || modal.open || document.hidden || menuOpen() === 'pause' || unready()
+const pausedGame = () =>
+  paused || modal.open || document.hidden || menuOpen() === 'pause' || workshopOpen() || unready()
 function size() {
   width = innerWidth
   height = innerHeight
@@ -211,8 +243,12 @@ function changeWeapon(id, announce = true) {
   if (id !== weapon) {
     shotAge = 10
     firstShotFrame = false
+    swap = announce ? weapons[id].swap : 0
+    queued = false
+    lens = 0
   }
   weapon = id
+  restSights()
   held = false
   reload = 0
   ammo = magazines[weapon]
@@ -228,6 +264,24 @@ function changeWeapon(id, announce = true) {
     sound('click')
   }
   needPose = true
+}
+// All of the weapons are at hand in the training. In the attack the player
+// brings the pistol and one more.
+const carried = () => (here.open ? [0, bag.long] : [...weapons.keys()])
+function nextWeapon() {
+  const list = carried()
+  changeWeapon(list[(list.indexOf(weapon) + 1) % list.length])
+}
+function takeWeapon(id) {
+  if (carried().includes(id)) changeWeapon(id)
+  else notify(weapons[id].title + ' ficou no Arsenal', 1.4)
+}
+// What was done in the arsenal reaches the hands. A smaller magazine keeps
+// what fits in it.
+function equipped() {
+  weapons.forEach(({ capacity }, i) => (magazines[i] = Math.min(magazines[i], capacity)))
+  ammo = Math.min(ammo, weapons[weapon].capacity)
+  changeWeapon(carried().includes(weapon) ? weapon : bag.long, false)
 }
 // Who is on the scene. In the yard they come and go, see enemy.js.
 function cast() {
@@ -249,6 +303,7 @@ function travel(id) {
   setBlood(to === yard)
   document.body.classList.toggle('outside', to === yard)
   $('spot').textContent = here.name
+  if (!carried().includes(weapon)) changeWeapon(bag.long, false)
   reset()
   if (first) limber()
 }
@@ -344,6 +399,8 @@ function reset() {
   clearFX()
   resetPhysics(npc, armed)
   magazines.forEach((m, i) => (magazines[i] = weapons[i].capacity))
+  heats.fill(0)
+  swap = lens = 0
   loaded()
   hideInfo()
   bullets.forEach((b) => dim(b.o))
@@ -367,9 +424,10 @@ function reset() {
 function countDown() {
   $('down').textContent = squad.active ? squad.down : 0
 }
-function enemyDown(a, gone) {
+function enemyDown(a, gone, yields) {
   countDown()
   if (gone) notify('Um inimigo fugiu desarmado', 1.8)
+  else if (yields) notify('Um inimigo desistiu', 1.6)
 }
 // The last bullet decides how the player falls. The camera stays with them.
 me.onFall = (hit, direction) => {
@@ -491,6 +549,14 @@ function changeSound() {
   }
 }
 const low = () => sink(duck, aimed, walk)
+// A hot barrel makes the hand slower too.
+const gap = () => weapons[weapon].gap * (1 + 0.6 * hot(heats[weapon]))
+// A bipod only helps with the knee on the ground.
+const braced = () => (duck > 0.5 && walk < 0.15 ? (weapons[weapon].brace ?? 1) : 1)
+const scoping = () =>
+  !!weapons[weapon].scope && zoomGoal > 0 && !look.free && !fall && aimed > 0.8 && !swap && reload <= 0
+// How much smaller everything the hand does gets while looking through it.
+const glass = () => mix(1, 1 / (weapons[weapon].scope || 1), lens)
 const worldPoint = (node) => node.getWorldPosition(v())
 // The barrel can poke through a crate the player is leaning on, or the
 // target can be closer than the muzzle. Fire from the chest in both cases.
@@ -503,9 +569,33 @@ function muzzle(end) {
   sweep.far = reach
   return hitTest(sweep) ? chest : tip
 }
+// The free camera is for watching, so there the shot stays exact.
+const realAim = () => $('realAim').checked && !look.free
+// Leaves the ray on some point of the circle and returns what it finds. When
+// someone fills nearly all of the circle and the draw still goes past them, it
+// feels like the game cheated, so that one counts as well.
+function chance(side, up) {
+  const ahead = ray.ray.direction.clone()
+  const at = ([off, angle]) => {
+    ray.ray.direction
+      .copy(ahead)
+      .addScaledVector(side, off * Math.cos(angle))
+      .addScaledVector(up, off * Math.sin(angle))
+      .normalize()
+    return hitTest(ray)
+  }
+  const drawn = within(sights.cone),
+    hit = at(drawn)
+  if (hit?.obj?.target) return hit
+  let misses = 0
+  for (let i = 0; i < 8 && misses < 2; i++)
+    if (!at([0.85 * sights.cone, (i * Math.PI) / 4])?.obj?.target) misses++
+  const middle = misses < 2 && at([0, 0])
+  return middle && middle.obj?.target ? middle : at(drawn)
+}
 function shoot(automatic = false) {
   const gun = weapons[weapon]
-  if (!readyToPlay || modal.open || fall || unready() || shotAge < gun.gap || reload > 0) return
+  if (!readyToPlay || modal.open || fall || unready() || shotAge < gap() || reload > 0) return
   enableSound()
   if (!ammo) {
     held = false
@@ -516,8 +606,9 @@ function shoot(automatic = false) {
     raise = crouched ? READY_LOW : READY
     if (paused) {
       aimed = 1
+      swap = 0
       bodyYaw = look.yaw
-    } else if (aimed < 0.8) {
+    } else if (aimed < 0.8 || swap > 0) {
       // Bring the weapon up first. The shot follows a few frames later.
       queued = !automatic
       needPose = true
@@ -528,16 +619,24 @@ function shoot(automatic = false) {
   ray.setFromCamera(centre, camera)
   // Nothing between the camera and the player's shoulder can be hit.
   if (!look.free) ray.ray.origin.copy(pivot)
-  const initial = hitTest(ray),
+  const side = v(1, 0, 0).applyQuaternion(camera.quaternion)
+  const up = v(0, 1, 0).applyQuaternion(camera.quaternion)
+  const real = realAim(),
+    initial = real && gun.pellets === 1 ? chance(side, up) : hitTest(ray),
     end = initial?.point || ray.ray.at(here.reach, v())
   const start = look.free ? ray.ray.at(0.086, v()) : muzzle(end)
   const forward = end.clone().sub(start).normalize()
-  const side = v(1, 0, 0).applyQuaternion(camera.quaternion)
-  const up = v(0, 1, 0).applyQuaternion(camera.quaternion)
+  // The sights are set for that distance, or the drop would leave the circle.
+  if (real) {
+    forward.y += (gravity * end.distanceTo(start)) / (2 * gun.speed ** 2)
+    forward.normalize()
+  }
+  const turned = Math.random() * 6.3
   for (let i = 0; i < gun.pellets; i++) {
     const dir = forward.clone()
-    let spread = i ? 0.017 + (0.039 * i) / gun.pellets : weapon === 1 && shotAge < 0.19 ? 0.008 : 0
-    const angle = i * 2.4 + t * 4.8
+    let spread = i ? 0.017 + (0.039 * i) / gun.pellets : gun.auto && shotAge < 0.19 ? 0.008 : 0,
+      angle = i * 2.4 + t * 4.8
+    if (real) [spread, angle] = gun.pellets > 1 ? pellet(sights.cone, i, gun.pellets, turned) : [0, 0]
     dir
       .addScaledVector(side, spread * Math.cos(angle))
       .addScaledVector(up, spread * Math.sin(angle))
@@ -554,10 +653,13 @@ function shoot(automatic = false) {
       gun,
     })
   }
+  if (real) kickSights(gun.hold, braced())
+  heats[weapon] = Math.min(1, heats[weapon] + gun.heat)
   alertActors(start)
-  shotHeard(start, forward)
+  shotHeard(start, forward, gun.loud)
   if (!look.free) eject(worldPoint(shellOrigin), start, bodyYaw)
-  sound(gun.sound)
+  sound(gun.sound, gun.force)
+  if (gun.rack && gun.sound !== 'pump') sound('rack')
   ammo--
   drawAmmo()
   shotAge = 0
@@ -583,7 +685,9 @@ function updateProjectiles(delta) {
     const h = hitTest(sweep)
     if ($('trace').checked) streak(prev, h?.point || b.pos, 0.28)
     if (h) {
-      const first = applyHit(h, dir, force * b.gun.force, b.gun.damage, b.gun, b.central)
+      const left = fade(b.gun, b.start.distanceTo(h.point)),
+        push = force * b.gun.force * mix(0.4, 1, left)
+      const first = applyHit(h, dir, push, b.gun.damage * left, b.gun, b.central)
       sparks(h)
       if (h.obj?.target?.human) bleed(h.point, dir)
       const surface = h.object.material.userData.surface
@@ -605,6 +709,15 @@ function updateProjectiles(delta) {
     }
   }
 }
+function smoulder(delta) {
+  const amount = hot(heats[weapon])
+  if (!amount || look.free) return
+  fumes += delta * (6 + 12 * amount)
+  while (fumes >= 1) {
+    fumes--
+    fume(worldPoint(barrelTip), amount)
+  }
+}
 function tick(delta) {
   t += delta
   shotAge += delta
@@ -612,6 +725,9 @@ function tick(delta) {
     reload -= delta
     if (reload <= 0) loaded()
   }
+  swap = Math.max(0, swap - delta)
+  weapons.forEach((g, i) => (heats[i] = Math.max(0, heats[i] - g.vent * delta)))
+  smoulder(delta)
   const forward = +keys.has('KeyW') - keys.has('KeyS') - stick.y,
     right = +keys.has('KeyD') - keys.has('KeyA') + stick.x
   if (fall) walk = 0
@@ -627,7 +743,7 @@ function tick(delta) {
     }
     sprint = mix(sprint, +dash, 1 - Math.exp(-delta * 7))
     duck = mix(duck, +crouched, 1 - Math.exp(-delta * 10))
-    const top = mix(mix(mix(WALK, AIM_WALK, aimed), RUN, sprint), CROUCH, duck),
+    const top = mix(mix(mix(WALK, AIM_WALK, aimed), RUN, sprint), CROUCH, duck) * weapons[weapon].pace,
       n = Math.max(1, Math.hypot(forward, right)),
       from = player.clone()
     player.x += ((right * Math.cos(look.yaw) - forward * Math.sin(look.yaw)) * delta * top) / n
@@ -640,13 +756,33 @@ function tick(delta) {
     walk = mix(walk, speed, 1 - Math.exp(-delta * 12))
   } else walk = 0
   step += cadence(Math.max(walk, shuffle)) * delta
-  if (held && weapon === 1 && !paused && ammo > 0 && shotAge >= weapons[weapon].gap) shoot(true)
+  if (realAim() && !fall) {
+    const { hold } = weapons[weapon]
+    stepSights(delta, {
+      hold,
+      raised: aimed,
+      ready: aimed > 0.8 && reload <= 0,
+      low: duck > 0.5,
+      pace: walk,
+      since: me.since,
+      gentle: finger.matches,
+      hot: hot(heats[weapon]),
+      brace: braced(),
+      // There is no key for it on a phone, so it happens by itself.
+      still:
+        lens > 0.5 && (finger.matches || hurried || keys.has('ShiftLeft') || keys.has('ShiftRight')),
+    })
+    look.yaw += sights.drift
+    look.pitch = clamp(look.pitch + sights.climb, -1.2, 1.05)
+  }
+  if (held && weapons[weapon].auto && !paused && ammo > 0 && shotAge >= gap()) shoot(true)
   if (here.open) {
     me.top = 1.8 - 1.22 * low()
     me.pace = walk
     heal(delta)
     if (fall) fall.t += delta
   }
+  if (armed) trainees(delta, player)
   if (npc) updateActors(delta)
   if (fighting) stepSquad(delta)
   updateFX(delta, gravity)
@@ -667,6 +803,7 @@ function frameScene() {
   Object.assign(look, facing(player, here.focus, aspect), { distance: 2.6 })
   bodyYaw = heading = look.yaw
   aimed = raise = shuffle = duck = sprint = 0
+  restSights()
   setCrouch(false)
   setHurry(false)
   queued = false
@@ -709,13 +846,14 @@ function toggleCamera() {
   if (!paused) notify(look.free ? 'Câmera livre · WASD para voar' : 'Câmera no ombro', 1.45)
 }
 function turn(dx, dy) {
+  if (dy < 0) pullDown(-dy)
   look.yaw += dx
   look.pitch = clamp(look.pitch + dy, look.free ? -1.42 : -1.2, look.free ? 1.36 : 1.05)
   needPose = true
 }
 // Slower while aiming or zoomed in, so small corrections stay easy.
 function steer(dx, dy) {
-  const k = 0.0022 * sensitivity * (1 - 0.42 * zoom) * (look.free ? look.fov : 1)
+  const k = 0.0022 * sensitivity * (1 - 0.42 * zoom) * (look.free ? look.fov : glass())
   turn(-clamp(dx, -260, 260) * k, -clamp(dy, -260, 260) * k)
 }
 function showCapture() {
@@ -749,7 +887,7 @@ function moveCamera(d) {
   if (modal.open || document.hidden || menuOpen() || unready()) return
   const horizontal = +keys.has('ArrowLeft') - keys.has('ArrowRight')
   const vertical = +keys.has('ArrowUp') - keys.has('ArrowDown')
-  if (horizontal || vertical) turn(d * horizontal * 1.58, d * vertical * 1.27)
+  if (horizontal || vertical) turn(d * horizontal * 1.58 * glass(), d * vertical * 1.27 * glass())
   if (!look.free) return
   const x = +keys.has('KeyD') - keys.has('KeyA') + stick.x
   const y = +keys.has('KeyE') - keys.has('KeyX')
@@ -783,14 +921,23 @@ function updateView(delta) {
   // Crouched, the player reloads out of sight and only comes up to shoot.
   const hiding = reload > 0 && crouched
   if (hiding) raise = 0
-  const ready = !look.free && !hiding && !fall && (zoomGoal > 0 || raise > 0 || held || queued)
-  aimed = mix(aimed, +ready, 1 - Math.exp(-delta * (ready ? 24 : crouched ? 12 : 7)))
+  const gun = weapons[weapon],
+    ready = !look.free && !hiding && !fall && !swap && (zoomGoal > 0 || raise > 0 || held || queued)
+  if (ready && !rising) rush = sprint
+  rising = ready
+  // The shot leaves at 0.8, which is what these times are about.
+  const lift = 1.61 / (gun.draw + gun.dash * rush)
+  aimed = mix(aimed, +ready, 1 - Math.exp(-delta * (ready ? lift : swap ? 16 : crouched ? 12 : 7)))
   if (Math.abs(aimed - +ready) < 0.004) aimed = +ready
-  const load = Math.sin((reload / weapons[weapon].load) * Math.PI)
-  kick = weapons[weapon].kick * Math.min(1, shotAge * 48) * Math.exp(-Math.max(0, shotAge - 0.023) * 12)
+  const eye = scoping()
+  lens = mix(lens, +eye, 1 - Math.exp(-delta * (eye ? 13 : 24)))
+  if (Math.abs(lens - +eye) < 0.004) lens = +eye
+  const load = Math.sin((reload / gun.load) * Math.PI)
+  kick = gun.kick * Math.min(1, shotAge * 48) * Math.exp(-Math.max(0, shotAge - 0.023) * 12)
   blast = clamp(1 - shotAge / 0.064, 0, 1)
   const shake = kick * Math.sin(shotAge * 82)
   const portrait = clamp((1.34 - aspect) / 0.87, 0, 1)
+  sway.set(0, 0)
   if (menuOpen() === 'title') {
     titleView(portrait)
   } else if (look.free) {
@@ -800,13 +947,19 @@ function updateView(delta) {
     stance.yaw = look.yaw
     stance.pitch = look.pitch
     camera.fov = (49 + portrait * 22) * (1 - 0.22 * zoom) - kick * 0.47
+    if (lens) {
+      const wide = Math.tan(((49 + portrait * 22) * Math.PI) / 360) / gun.scope
+      camera.fov = camera.fov ** (1 - lens) * ((Math.atan(wide) * 360) / Math.PI) ** lens
+    }
     const sunk = fall ? followFall(delta) : 0.6 * low()
+    // The hands sway and the view goes along, so the circle stays put.
+    if (realAim() && !fall) sway.set(sights.x, sights.y)
     pivot.copy(
       orbit(
         camera,
         fall ? fall.at : player,
-        look.yaw,
-        look.pitch,
+        look.yaw + sway.x,
+        look.pitch + sway.y,
         fall ? 3.1 : mix(look.distance, 1.3, zoom),
         aspect,
         delta,
@@ -814,14 +967,16 @@ function updateView(delta) {
       ),
     )
     camera.position.y += Math.sin(step * 2) * 0.006 * walk
+    // The eye goes to the shoulder, which is where the shots are traced from.
+    if (lens) camera.position.lerp(pivot, lens)
   }
-  camera.fov = clamp(camera.fov, 19, 99)
+  camera.fov = clamp(camera.fov, lens ? 4 : 19, 99)
   // Being hit shakes the view a little.
   flinch = me.since < 0.3 ? 0.014 * Math.sin(me.since * 40) * (1 - me.since / 0.3) : 0
   if (menuOpen() !== 'title')
     camera.rotation.set(
-      look.pitch + 0.017 * kick + 0.003 * shake + flinch,
-      look.yaw - 0.005 * shake,
+      look.pitch + sway.y + 0.017 * kick + 0.003 * shake + flinch,
+      look.yaw + sway.x - 0.005 * shake,
       shake * 0.004 + 0.7 * flinch,
       'YXZ',
     )
@@ -854,21 +1009,68 @@ function updateView(delta) {
       t,
       blast,
       duck,
+      stowed: swap / gun.swap,
     })
   // In a tight corner the camera can end up inside the player's head.
   const { x, z } = camera.position
-  showPlayer(look.free || !!fall || Math.hypot(x - player.x, z - player.z) > 0.36)
+  showPlayer(look.free || !!fall || (lens < 0.3 && Math.hypot(x - player.x, z - player.z) > 0.36))
   showMeters()
   if (here.open) showVitals(pausedGame() ? 0 : delta, look.yaw)
-  flash(blast, look.free ? camera.position : worldPoint(barrelTip))
-  aim.style.opacity = fall ? 0 : look.free ? 1 : 0.5 + 0.5 * aimed
-  aim.style.transform = 'scale(' + (1 + kick * 0.7 - zoom * 0.16) + ')'
+  flash(blast * Math.min(1, gun.flash), look.free ? camera.position : worldPoint(barrelTip))
+  showAim()
+}
+let shownHeat = 0
+function showHeat() {
+  const now = Math.round(heats[weapon] * 50) / 50
+  if (now === shownHeat) return
+  shownHeat = now
+  $('heat').style.setProperty('--heat', now)
+  $('heat').classList.toggle('high', now > 0.5)
+}
+// The black around the scope, and the breath left under it.
+let shownLens = 0,
+  shownAir = 1
+function showScope() {
+  if (lens !== shownLens) {
+    shownLens = lens
+    $('scope').style.opacity = clamp((lens - 0.3) / 0.45, 0, 1)
+    $('scope').style.visibility = lens > 0.3 ? 'visible' : 'hidden'
+    $('scope').style.setProperty('--zoom', weapons[weapon].scope || 1)
+  }
+  if (!lens) return
+  $('breath').hidden = !realAim()
+  $('scope').classList.toggle('holding', sights.held)
+  if (Math.abs(sights.air - shownAir) < 0.01 && sights.air % 1) return
+  shownAir = sights.air
+  $('breath').style.setProperty('--air', shownAir)
+}
+let ring = 0
+// The cross marks the exact point. The circle is the size of the real cone,
+// but never too small to be seen.
+function showAim() {
+  const real = realAim()
+  aim.classList.toggle('real', real)
+  aim.classList.toggle('glass', lens > 0.5)
+  showHeat()
+  showScope()
+  if (!real) {
+    aim.style.opacity = fall ? 0 : look.free ? 1 : 0.5 + 0.5 * aimed
+    aim.style.transform = 'scale(' + (1 + kick * 0.7 - zoom * 0.16) + ')'
+    return
+  }
+  // With the weapon down only a small mark is left, to know where to look.
+  aim.style.opacity = fall ? 0 : 0.4 + 0.6 * aimed
+  aim.style.transform = ''
+  const size = Math.max(3.5, aimed * radius(sights.cone, camera.fov, height))
+  if (Math.abs(size - ring) < 0.2) return
+  ring = size
+  for (const c of $('ring').children) c.setAttribute('r', size.toFixed(1))
 }
 function frame(now) {
   requestAnimationFrame(frame)
   // Nobody is playing behind the title, so half the frames are enough.
   const title = menuOpen() === 'title'
-  if (title && now - last < 28 && !dirty) return
+  if (title && now - last < 28 && !dirty && !workshopOpen()) return
   let delta = last > 0 ? clamp((now - last) / 1000, 0, 0.14) : 0
   last = now
   const timed = drew && !pausedGame() && !title
@@ -879,6 +1081,11 @@ function frame(now) {
     toastEnd = 0
   }
   if (infoEnd > 0 && now >= infoEnd && !pausedGame()) hideInfo()
+  if (workshopOpen()) {
+    setResolution()
+    drawWorkshop(delta)
+    return
+  }
   if (pausedGame() && !dirty && !needPose) return
   if (queued && aimed >= 0.8) {
     queued = false
@@ -904,10 +1111,13 @@ function frame(now) {
     fighting ||
     targets.some((a) => a.human && a.hp > 0 && (a.fallen || armed)) ||
     reload > 0 ||
+    swap > 0 ||
+    (lens > 0 && lens < 1) ||
+    heats[weapon] > 0.5 ||
     walk > 0.02 ||
     Math.abs(duck - crouched) > 0.003 ||
     queued ||
-    (aimed > 0 && aimed < 1) ||
+    (aimed > 0 && (aimed < 1 || realAim())) ||
     (zoom !== zoomGoal && Math.abs(zoom - zoomGoal) > 0.003)
   if (delta > 0.057) slowFrames = Math.min(slowFrames + 1, 19)
   else if (delta < 0.032) slowFrames = Math.max(0, slowFrames - 1)
@@ -927,7 +1137,7 @@ function controls() {
       e.currentTarget.blur()
     })
   for (const name in MODES) on(name, () => mode(name))
-  on('weapon', () => changeWeapon((weapon + 1) % weapons.length))
+  on('weapon', nextWeapon)
   on('camera', toggleCamera)
   on('step', stepOnce)
   on('pause', () => setPaused(!paused))
@@ -954,6 +1164,7 @@ function controls() {
       closeMenu()
     },
     leave,
+    arsenal: () => openWorkshop(weapon),
     menuSettings: () => options('options'),
     help: () => options('guide'),
   })
@@ -967,12 +1178,16 @@ function controls() {
     $('gravity').value = 9.8
     $('force').value = 1
     $('sensitivity').value = 1
-    $('trace').checked = $('data').checked = $('blood').checked = true
+    $('trace').checked = $('data').checked = $('blood').checked = $('realAim').checked = true
     setPhysics()
     setBlood(here === yard, true)
     setQuality('auto')
   })
   $('blood').onchange = () => setBlood(here === yard, $('blood').checked)
+  $('realAim').onchange = () => {
+    restSights()
+    needPose = true
+  }
   for (let id of ['force', 'gravity', 'sensitivity', 'trace', 'data']) $(id).oninput = setPhysics
   for (const el of document.getElementsByName('quality')) el.onchange = () => setQuality(el.value)
   modal.addEventListener('click', (e) => {
@@ -1081,7 +1296,7 @@ function controls() {
     pointer.drag = true
     pointer.x = e.clientX
     pointer.y = e.clientY
-    turn((-dx * 3.4 * sensitivity) / width, (-dy * 2.1 * sensitivity) / height)
+    turn((-dx * 3.4 * sensitivity * glass()) / width, (-dy * 2.1 * sensitivity * glass()) / height)
   })
   function release(e) {
     if (pointer?.id === e.pointerId) pointer = null
@@ -1113,6 +1328,10 @@ function controls() {
   }
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || modal.open || e.repeat) return
+    if (workshopOpen()) {
+      if (e.code === 'Escape') closeWorkshop()
+      return
+    }
     if (e.code === 'Escape') {
       // Some browsers also report the Esc that has just freed the mouse.
       if (performance.now() - freedAt < 250) return
@@ -1147,12 +1366,13 @@ function controls() {
         mode({ dummies: 'people', people: 'armed', armed: 'dummies' }[training])
         break
       case 'KeyQ':
-        changeWeapon((weapon + 1) % weapons.length)
+        nextWeapon()
         break
       case 'Digit4':
       case 'Digit5':
       case 'Digit6':
-        changeWeapon(Number(e.code.at(-1)) - 4)
+      case 'Digit7':
+        takeWeapon(Number(e.code.at(-1)) - 4)
         break
       case 'Period':
         stepOnce()
@@ -1204,6 +1424,13 @@ async function start() {
   await Promise.all([ready, document.fonts.load('800 100px Cond'), document.fonts.ready])
   hangar = makeHangar()
   createPlayer()
+  const bench = initWorkshop(() => {
+    equipped()
+    // New parts go to the video card now, not in the middle of a fight.
+    warm([hero])
+    last = 0
+    dirty = needPose = true
+  })
   initPhysics(land)
   resetPhysics(npc, armed)
   controls()
@@ -1214,7 +1441,7 @@ async function start() {
   describeMode('people')
   openMenu('title')
   updateView(0)
-  warm([hero, ...samples()])
+  warm([hero, bench, ...samples(), ...targets.map((a) => a.sidearm.g)])
   render(true)
   readyToPlay = true
   dirty = false

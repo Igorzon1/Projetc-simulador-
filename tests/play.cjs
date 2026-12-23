@@ -285,7 +285,107 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     await click('people')
     await run()
     console.log('OK — patrulha, proteção, pausa, barreiras, arma e troca de modo')
+    // The circle: open when the weapon comes up, closed after a while, open
+    // again with each shot, and a size of its own for each weapon.
+    const ring = () =>
+      page
+        .locator('#ring circle')
+        .first()
+        .evaluate((e) => +e.getAttribute('r'))
+    assert(await shown('ring'))
+    assert(!(await shown('cross')), 'só o círculo aparece')
+    const closed = []
+    await aimAt(0, CHEST)
+    for (const gun of ['pistola', 'fuzil', 'escopeta', 'sniper']) {
+      await page.mouse.down({ button: 'right' })
+      let early = 0
+      for (let i = 0; i < 12; i++) {
+        await run()
+        early = Math.max(early, await ring())
+      }
+      await run(gun === 'sniper' ? 130 : 60)
+      closed.push(await ring())
+      assert(early > closed.at(-1) + 3, gun + ' não fecha: ' + [early, closed.at(-1)])
+      if (gun === 'pistola') {
+        // The hands sway, and a pause holds them still.
+        const swaying = await tags()
+        await run(10)
+        assert.notEqual(await tags(), swaying, 'a mira não treme')
+        await click('pause')
+        const held = [await tags(), await ring()]
+        await run(20, 100)
+        assert.deepEqual([await tags(), await ring()], held, 'a mira treme na pausa')
+        await click('continue')
+        await run()
+        await fire()
+        assert.equal(await read('impact'), 'Tórax', 'o tiro firme não foi ao alvo')
+        const one = await ring()
+        // The pistol needs 0.16 s between shots, or the click is ignored.
+        for (let i = 0; i < 3; i++) {
+          await run(2)
+          await fire()
+        }
+        assert.equal(await read('count'), '08')
+        const four = await ring()
+        assert(one > closed[0] + 2 && four > one + 1, 'o círculo não abre: ' + [closed[0], one, four])
+        await snap('ring')
+        await run(80)
+        assert(Math.abs((await ring()) - closed[0]) < 1.5, 'o círculo não volta a fechar')
+      }
+      if (gun === 'sniper') {
+        // The scope: a closer view, and a few seconds without breathing.
+        assert(await shown('scope'))
+        await snap('luneta')
+        // Through the scope the meter of the others is off the screen, so
+        // follow how much of the picture changes from one moment to the next.
+        const drift = () =>
+          page.evaluate(() => {
+            const small = document.createElement('canvas')
+            small.width = 80
+            small.height = 50
+            const ctx = small.getContext('2d', { willReadFrequently: true })
+            let before,
+              sum = 0
+            for (let i = 0; i < 40; i++) {
+              advance(30)
+              ctx.drawImage(document.querySelector('#game'), 250, 100, 300, 300, 0, 0, 80, 50)
+              const { data } = ctx.getImageData(0, 0, 80, 50)
+              if (before) for (let k = 0; k < data.length; k += 4) sum += Math.abs(data[k] - before[k])
+              before = data
+            }
+            return sum / 39 / 4000
+          })
+        const loose = await drift()
+        await page.keyboard.down('Shift')
+        await run(8)
+        const calm = await drift()
+        console.log('Mudança da imagem na luneta', loose.toFixed(2), 'e sem respirar', calm.toFixed(2))
+        assert(calm < loose / 2, 'prender a respiração não firma: ' + [loose, calm])
+        await page.keyboard.up('Shift')
+      }
+      await page.mouse.up({ button: 'right' })
+      await run(60)
+      assert(!(await shown('scope')), 'a luneta não fecha')
+      // The next weapon takes its time to come up.
+      await page.keyboard.press('q')
+      await run(28)
+    }
+    assert.equal(await read('count'), '08', 'Q não deu a volta nas quatro armas')
+    assert(closed[1] < closed[0] && closed[0] < closed[2] / 3, 'abertura das armas: ' + closed)
+    // Without it, the cross and the exact shot come back. From here on the
+    // same point has to be hit every time, so it stays off.
+    const exact = () => page.locator('#realAim').evaluate((e) => e.checked && e.click())
+    await exact()
+    await run()
+    assert(!(await shown('ring')) && (await shown('cross')))
+    await click('reset')
+    await run()
+    assert.equal(await read('count'), '12')
+    console.log('OK — círculo da mira por arma, tremor, pausa e tiro exato')
     const state = () => page.locator('.life em').first().textContent()
+    // Alive on the floor, in whichever posture the wound allows.
+    const onFloor =
+      /^(No chão|Virando|Se erguendo|Sentado|Ajoelhado|Se arrastando|Sacando a pistola|Apontando)$/
     await aimAt(0, HEAD)
     await fire()
     await run(4, 125)
@@ -300,7 +400,7 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     await steer(toMouse(LEG), 0)
     await fire()
     await run(14, 130)
-    assert.equal(await state(), 'No chão')
+    assert.match(await state(), onFloor)
     const remaining = Number(await page.locator('.life').first().getAttribute('data-hp'))
     assert(remaining > 0 && remaining < 100)
     await snap('down')
@@ -341,12 +441,46 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     console.log('Área de movimento no chão em pixels', Math.max(...changes))
     assert(Math.max(...changes) > 180)
     await snap('awake')
-    assert.equal(await state(), 'No chão')
+    assert.match(await state(), onFloor)
     console.log('OK — movimento visível depois de 4,5 s no chão')
     await page.keyboard.press('4')
     await click('reset')
     await run()
     console.log('OK — cabeça, queda com vida e reposição')
+    // Armed and down: the pistol comes out little by little and only points.
+    await click('armed')
+    await run()
+    // With the shotgun, before they get behind something.
+    await click('weapon')
+    await click('weapon')
+    await run(8, 130)
+    for (let k = 0; k < 6 && !onFloor.test(await state()); k++) {
+      await aimAt(0, SHIN)
+      await fire()
+      await run(5, 120)
+    }
+    const labels = new Set()
+    for (let k = 0; k < 110 && !labels.has('Apontando'); k++) {
+      await run(1, 130)
+      labels.add(await state())
+    }
+    assert(labels.has('Sacando a pistola') && labels.has('Apontando'), [...labels].join(', '))
+    assert(!labels.has('Atirando'))
+    await snap('pistol')
+    await click('pause')
+    await run(4, 120)
+    const aiming = () => page.locator('#game').evaluate((e) => (advance(1), e.toDataURL()))
+    const aimed = await aiming()
+    await run(8, 120)
+    assert.equal(await aiming(), aimed, 'a pausa não segurou quem aponta do chão')
+    await click('continue')
+    await click('reset')
+    await run()
+    assert(!onFloor.test(await state()))
+    await click('people')
+    await page.keyboard.press('4')
+    await run(8, 130)
+    console.log('OK — caído no modo Armados saca, só aponta e congela na pausa')
     await aimAt(0, SHIN)
     await steer(toMouse(LEG), 0)
     await fire()
@@ -362,7 +496,8 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     await page.keyboard.press('q')
     await run()
     assert.equal(await read('count'), '30')
-    await snap('carbine')
+    await run(20)
+    await snap('rifle')
     await page.mouse.down()
     await run(5, 115)
     await page.mouse.up()
@@ -373,6 +508,7 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     assert.equal(await read('count'), '06')
     await snap('shotgun')
     await fire()
+    await run(4)
     assert.equal(await read('count'), '05')
     await click('pause')
     await click('camera')
@@ -450,6 +586,8 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     await click('restore')
     await run()
     assert(await page.locator('[name=quality][value=auto]').isChecked())
+    assert(await page.locator('#realAim').isChecked())
+    await exact()
     assert.equal(await page.locator('#game').evaluate((c) => c.width), 800)
     await resume()
     assert.equal(await read('gravityVal'), '9,8 m/s²')
@@ -640,6 +778,87 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     await run(3)
     assert.equal(await read('impact'), 'Tórax')
     console.log('OK — pátio, correr, agachar e volta ao treino')
+    // The arsenal opens over the pause, and what is done there stays done.
+    await page.evaluate(() => document.exitPointerLock())
+    await free()
+    await press('arsenal')
+    await run(2)
+    assert(await shown('workshop'))
+    assert(!(await shown('menu')))
+    const option = (list, i) => page.locator('#' + list + ' button').nth(i)
+    const bars = () => page.locator('#wsBars').innerText()
+    const bench = async () => (
+      await run(3),
+      page.locator('#game').evaluate((e) => (advance(1), e.toDataURL()))
+    )
+    assert.equal(await page.locator('#wsGuns button').count(), 4)
+    await option('wsGuns', 3).click()
+    const plainGun = [await bars(), await bench()]
+    await option('wsSlots', 1).click()
+    assert.equal(await page.locator('#wsParts button').count(), 3)
+    await option('wsParts', 1).click()
+    await page.mouse.move(797, 3)
+    assert.notEqual(await bars(), plainGun[0], 'o silenciador não muda a arma')
+    assert.notEqual(await bench(), plainGun[1], 'o silenciador não aparece na arma')
+    await snap('arsenal')
+    await press('wsCarry')
+    // Escape goes back to the menu it came from, and only there to the game.
+    await page.keyboard.press('Escape')
+    assert(!(await shown('workshop')))
+    assert.equal(await menu(), 'pause')
+    await page.reload()
+    await page.waitForFunction(() => window.isReady(), null, { polling: 100 })
+    await run(2)
+    await press('arsenal')
+    await run(2)
+    await option('wsGuns', 3).click()
+    await option('wsSlots', 1).click()
+    assert.equal(
+      await option('wsParts', 1).getAttribute('aria-pressed'),
+      'true',
+      'a peça não ficou salva',
+    )
+    const tuned = await bars()
+    await press('wsBack')
+    assert.equal(await menu(), 'title')
+    // The attack is played with the pistol and the weapon that was chosen.
+    await press('attack')
+    await run(2)
+    await press('play')
+    await captured()
+    await run(3)
+    const ready = await programs()
+    assert.equal(await read('count'), '12')
+    await page.keyboard.press('q')
+    await run(40)
+    assert.equal(await read('count'), '05')
+    await page.keyboard.press('5')
+    await run()
+    assert((await read('toast')).includes('ficou no Arsenal'))
+    assert.equal(await read('count'), '05')
+    await page.mouse.down({ button: 'right' })
+    await run(40)
+    assert(await shown('scope'))
+    await fire()
+    await run(8)
+    assert.equal(await read('count'), '04')
+    await snap('sniperPatio')
+    await page.mouse.up({ button: 'right' })
+    await page.keyboard.press('4')
+    await run(20)
+    assert.equal(await read('count'), '12')
+    assert.equal(await programs(), ready, 'programas da placa refeitos ao usar a arma modificada')
+    await page.evaluate(() => document.exitPointerLock())
+    await free()
+    await press('arsenal')
+    await run(2)
+    await option('wsGuns', 3).click()
+    await press('wsFactory')
+    await page.mouse.move(797, 3)
+    assert(tuned !== (await bars()) && (await bars()) === plainGun[0], 'não voltou às peças de fábrica')
+    await press('wsBack')
+    assert.equal(await menu(), 'pause')
+    console.log('OK — arsenal: peças, barras, escolha salva e arma levada para o ataque')
     assert.deepEqual(errors, [])
     await page.close()
     // Where the browser refuses to capture it, the bare mouse steers.
@@ -702,9 +921,15 @@ if (process.env.CHROMIUM || fs.existsSync('/usr/bin/chromium'))
     assert.equal(await mobile.locator('#count').textContent(), '12')
     // Dedicated ATIRAR button fires at the fixed center aim.
     await mobile.locator('#fireTouch').tap()
-    await mobile.waitForFunction(() => document.querySelector('#impact').textContent === 'Tórax')
+    // Fired as the weapon comes up, the shot lands somewhere on the body.
+    await mobile.waitForFunction(() =>
+      /Tórax|Abdômen|Braço|Antebraço|Mão|Quadril|Cabeça/.test(
+        document.querySelector('#impact').textContent,
+      ),
+    )
+    assert.equal(await mobile.locator('#ring').isVisible(), true)
     assert.equal(await mobile.locator('#count').textContent(), '11')
-    // Holding ATIRAR with the carbine fires automatic bursts.
+    // Holding ATIRAR with the rifle fires automatic bursts.
     await mobile.locator('#weapon').tap()
     await mobile.waitForFunction(() => document.querySelector('#count').textContent === '30')
     const fireBox = await mobile.locator('#fireTouch').boundingBox()
